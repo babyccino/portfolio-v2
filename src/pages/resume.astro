@@ -1,0 +1,170 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro"
+---
+
+<BaseLayout title="Gus Ryan | Resume">
+  <main class="resume-sheet">
+    <a class="back-link" href="/about">← Back</a>
+    <header class="resume-header">
+      <div>
+        <h1>Gus Ryan</h1>
+        <p class="role">Software Developer</p>
+      </div>
+      <address>
+        <a href="mailto:gus.ryan163@gmail.com">gus.ryan163@gmail.com</a>
+        <a href="tel:+447903286632">+44 7903 286632</a>
+        <a href="https://gusryan.me">gusryan.me</a>
+        <a href="https://github.com/babyccino">github.com/babyccino</a>
+      </address>
+    </header>
+
+    <p class="summary">Web developer experienced in building polished applications with React, TypeScript and cloud technologies. A thoughtful problem solver with a background in mathematics and physics.</p>
+
+    <section>
+      <h2>Skills</h2>
+      <div class="skills-grid">
+        <div class="skill-row"><strong>Languages &amp; frameworks</strong><span>TypeScript · JavaScript · React · Vue · Rust · Angular · HTML · CSS/SCSS · SQL</span></div>
+        <div class="skill-row"><strong>Tools &amp; platforms</strong><span>Next.js · Nuxt · Node.js · Git · Docker · WebSocket · AWS · Stripe · Firebase · Astro</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Experience</h2>
+      <article>
+        <div class="entry-head"><h3>NCB Hazcheck</h3><time>2024 – Present</time></div>
+        <p class="stack">Vue · Vite · TypeScript · C# · .NET · SQL · OpenAPI · Keycloak · Playwright</p>
+        <ul>
+          <li>Led Hazcheck Detect’s move from Nuxt to a Vite single-page app, simplifying how it connects to backend services and deploying the new version to production.</li>
+          <li>Built a shared component library used by Hazcheck Detect, Hazcheck Validate and Hazcheck Extract; contributed 67 of its roughly 99 commits.</li>
+          <li>Merged 978 pull requests into Hazcheck Detect, delivering new features and improvements to speed, reliability and security.</li>
+          <li>Made data processing more efficient and sped up case pages, document copying and exports.</li>
+          <li>Improved security by limiting workflow access to the right customer, blocking integrations from reaching internal services, and making sign-in failures easier to handle.</li>
+          <li>Added automated code checks for Hazcheck Detect and Hazcheck Validate, and shared secure sign-in settings for Hazcheck Validate.</li>
+          <li>Introduced browser-based automated testing and checks that catch mismatches between the user interface and backend before release.</li>
+        </ul>
+      </article>
+      <article>
+        <div class="entry-head"><h3>PeerLink</h3><time>2023</time></div>
+        <p class="stack">Angular · TypeScript · Stripe · Bootstrap · Express.js</p>
+        <ul>
+          <li>Built features for a peer support network, including secure account password reset.</li>
+          <li>Created the payment service and designed the product’s landing page.</li>
+        </ul>
+      </article>
+    </section>
+
+    <section>
+      <h2>Selected work</h2>
+      <article>
+        <div class="entry-head"><h3>DonationReceipt.Online</h3><time>2023 – Present</time></div>
+        <p class="stack">React / Next.js · TypeScript · Go · Docker · AWS · Stripe · SQL</p>
+        <ul>
+          <li>Built a responsive donation receipt interface with React and Tailwind CSS.</li>
+          <li>Created the application’s API and deployed it with Vercel and AWS services for processing, email and file storage.</li>
+        </ul>
+      </article>
+      <article>
+        <div class="entry-head"><h3>Zed <span class="subtle">· Open source</span></h3></div>
+        <p>Improved TypeScript support and added a Vim-inspired shortcut for jumping quickly between points in code (<a href="https://github.com/zed-industries/zed/pull/12106">zed#12106</a>), alongside bug fixes and performance improvements.</p>
+      </article>
+      <article>
+        <div class="entry-head"><h3>Portfolio website</h3></div>
+        <p>Built with Astro and TypeScript, with smooth page changes and a custom animated background.</p>
+      </article>
+    </section>
+
+    <section class="closing">
+      <div><h2>Education</h2><p><strong>BSc, Physics and Mathematics</strong><br />The University of Western Australia <span class="date-inline">2013 – 2017</span></p></div>
+      <div><h2>Outside work</h2><p>Photography and videography</p></div>
+    </section>
+
+    <button class="print-button" type="button" onclick="window.print()">Print / Save as PDF</button>
+  </main>
+</BaseLayout>
+
+<style>
+  .resume-sheet { box-sizing: border-box; width: min(100%, 820px); margin: 0 auto; padding: 48px 54px 42px; color: #374151; font-size: 13px; line-height: 1.42; }
+  .back-link { display: inline-block; margin-bottom: 18px; color: #6b7280; font-size: 12px; text-decoration: none; }
+  .back-link:hover { color: #111827; text-decoration: underline; }
+  .resume-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid #9ca3af55; }
+  .eyebrow { margin: 0 0 7px; color: #6b7280; font-size: 10px; letter-spacing: .03em; }
+  h1 { margin: 0; color: #111827; font-size: 38px; font-weight: 300; line-height: 1; letter-spacing: -1.2px; }
+  .role { margin: 7px 0 0; color: #6b7280; font-size: 15px; font-weight: 300; }
+  address { display: grid; gap: 3px 16px; grid-template-columns: max-content max-content; color: #6b7280; font-size: 10.5px; font-style: normal; }
+  address a { text-decoration: none; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .summary { margin: 14px 0 16px; color: #4b5563; font-size: 13px; font-weight: 300; }
+  section { margin-top: 16px; }
+  h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 7px; color: #111827; font-size: 15px; font-weight: 400; }
+  h2::after { height: 1px; flex: 1; background: #9ca3af55; content: ""; }
+  .skills-grid { display: grid; gap: 7px; }
+  .skill-row { display: grid; grid-template-columns: 145px 1fr; gap: 10px; align-items: baseline; }
+  .skill-row strong { color: #374151; font-size: 12px; font-weight: 500; }
+  .skill-row span { color: #6b7280; }
+  article { margin-top: 9px; }
+  .entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+  h3 { display: inline; margin: 0; color: #1f2937; font-size: 13px; font-weight: 500; }
+  time, .subtle, .date-inline { color: #9ca3af; font-size: 12px; }
+  .stack { margin: 1px 0 2px; color: #6b7280; font-size: 10.5px; }
+  article p:not(.stack) { margin: 4px 0 0; }
+  ul { margin: 4px 0 0; padding-left: 17px; list-style: disc outside; }
+  li { padding-left: 1px; }
+  li + li { margin-top: 2px; }
+  .closing { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 14px; }
+  .closing p { margin: 5px 0; }
+  .date-inline { margin-left: 7px; }
+  .print-button { display: block; margin: 24px auto 0; border: 1px solid #9ca3af88; border-radius: 5px; background: transparent; padding: 8px 13px; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  :global(.dark) .resume-sheet { color: #9ca3af; }
+  :global(.dark) h1, :global(.dark) h2 { color: #e5e7eb; }
+  :global(.dark) h3, :global(.dark) .skill-row strong { color: #d1d5db; }
+  :global(.dark) .summary { color: #9ca3af; }
+  @media (max-width: 600px) {
+    .resume-sheet { margin: 0; padding: 30px 22px; }
+    .resume-header { align-items: flex-start; flex-direction: column; gap: 16px; }
+    h1 { font-size: 36px; }
+    address { grid-template-columns: 1fr 1fr; }
+    .skill-row { grid-template-columns: 1fr; gap: 2px; }
+  }
+  @page { size: A4; margin: 10mm; }
+  @media print {
+    :global(html), :global(body) {
+      color-scheme: light !important;
+      background: #fff !important;
+      color: #374151 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    :global(body.dark) { background: #fff !important; color: #374151 !important; }
+    :global(.dark) .resume-sheet,
+    :global(.dark) .summary,
+    :global(.dark) .skill-row span { color: #374151 !important; }
+    :global(.dark) h1,
+    :global(.dark) h2 { color: #111827 !important; }
+    :global(.dark) h3,
+    :global(.dark) .skill-row strong { color: #1f2937 !important; }
+    :global(.dark) time,
+    :global(.dark) .subtle,
+    :global(.dark) .date-inline,
+    :global(.dark) .stack { color: #6b7280 !important; }
+    .resume-sheet { width: 100%; max-width: none; margin: 0; padding: 0; font-size: 10.5pt; line-height: 1.34; }
+    .resume-header { padding-bottom: 12px; }
+    .eyebrow { margin-bottom: 6px; font-size: 8pt; }
+    h1 { color: #111827; font-size: 29pt; }
+    .role { margin-top: 5px; font-size: 11.5pt; }
+    address, .stack, time, .subtle, .date-inline { font-size: 9pt; }
+    .summary { margin: 11px 0 13px; font-size: 10.5pt; }
+    section { margin-top: 11px; break-inside: avoid; }
+    h2 { margin-bottom: 6px; color: #111827; font-size: 11pt; }
+    .skill-row { grid-template-columns: 135px 1fr; }
+    .skill-row strong { font-size: 9.5pt; }
+    article { margin-top: 6px; break-inside: avoid; }
+    h3 { color: #1f2937; font-size: 10.5pt; }
+    ul { margin-top: 3px; }
+    li + li { margin-top: 3px; }
+    .closing { margin-top: 12px; }
+    .print-button { display: none; }
+    .back-link { display: none; }
+    a { color: inherit; }
+  }
+</style>

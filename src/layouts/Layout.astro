@@ -37,7 +37,7 @@ const { title } = Astro.props
             <Link content="Projects" href="/about#projects" />
           </li>
           <li class="writing-vertical">
-            <Link content="Blog" href="/about#blog" />
+            <Link content="Resume" href="/resume" />
           </li>
         </ul>
       </nav>
@@ -45,8 +45,8 @@ const { title } = Astro.props
     <div aria-hidden="true">
       <div class="md:w-80"></div>
     </div>
-    <div class="relative grow overflow-hidden">
-      <div id="main-container" class="h-full overflow-hidden">
+    <div class="relative grow overflow-visible">
+      <div id="main-container" class="overflow-visible">
         <slot />
       </div>
     </div>
@@ -85,11 +85,36 @@ const { title } = Astro.props
   darkModeContainer.className = "fixed right-[5vh] top-[5vh] z-10"
 
   setTimeout(() => glitchElement("nav"), 200)
-  document.addEventListener("astro:page-load", () => {
-    setTimeout(() => glitchElement("main-container"), 200)
+  const hashLinks = document.querySelectorAll('a[href^="/about#"]')
+
+  function scrollToSection(section: Element, behavior: ScrollBehavior = "smooth") {
+    const id = section.id
+    const anchor = id === "experience" ? section.querySelector("li") ?? section : section
+    const top = id === "about"
+      ? 0
+      : anchor.getBoundingClientRect().top + window.scrollY - (window.innerHeight - anchor.clientHeight) / 2
+
+    window.scrollTo({ top: Math.max(0, top), behavior })
+  }
+
+  hashLinks.forEach(link => {
+    link.addEventListener("click", event => {
+      const section = getSectionForLink(link)
+      if (!section) return
+
+      event.preventDefault()
+      history.pushState(null, "", link.getAttribute("href")!)
+      scrollToSection(section)
+    })
   })
 
-  const hashLinks = document.querySelectorAll('a[href^="/about#"]')
+  function alignCurrentHash() {
+    if (!window.location.pathname.startsWith("/about")) return
+    const section = document.getElementById(window.location.hash.slice(1))
+    if (section) scrollToSection(section, "auto")
+  }
+
+  document.addEventListener("astro:page-load", alignCurrentHash)
 
   let beforeLastIntersection: Element | null = null
   let lastIntersection: Element | null = null
