@@ -7,7 +7,7 @@ video: { url: "video.src", alt: Main video of portfolio site }
 technologies: [react.js, next.js, typescript, tailwindcss, object pooling]
 links:
   [
-    { link: "github.com/babyccino/babyccino/barnes-hut", icon: mdi:github },
+    { link: "https://github.com/babyccino/barnes-hut", icon: mdi:github },
     { link: "https://barnes-hut.vercel.app/", icon: ion:open },
   ]
 ---
