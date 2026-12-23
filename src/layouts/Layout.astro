@@ -29,13 +29,13 @@ const { title } = Astro.props
       >
         <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-200">
           <li class="writing-vertical">
-            <Link content="About" href="/about#about" />
+            <Link content="About" href="/#about" />
           </li>
           <li class="writing-vertical">
-            <Link content="Experience" href="/about#experience" />
+            <Link content="Experience" href="/#experience" />
           </li>
           <li class="writing-vertical">
-            <Link content="Projects" href="/about#projects" />
+            <Link content="Projects" href="/#projects" />
           </li>
           <li class="writing-vertical">
             <Link content="Resume" href="/resume" />
@@ -83,52 +83,19 @@ const { title } = Astro.props
     )
   }
 
-  const darkModeContainer = document.getElementById("dark-mode-container") as HTMLDivElement
-  darkModeContainer.className = "fixed right-[5vh] top-[5vh] z-10"
-
-  setTimeout(() => glitchElement("nav"), 200)
-  const hashLinks = document.querySelectorAll('a[href^="/about#"]')
+  let activeObserver: IntersectionObserver | null = null
 
   function scrollToSection(section: Element, behavior: ScrollBehavior = "smooth") {
     const id = section.id
     const anchor = id === "experience" ? section.querySelector("li") ?? section : section
-    const top = id === "about"
-      ? 0
-      : anchor.getBoundingClientRect().top + window.scrollY - (window.innerHeight - anchor.clientHeight) / 2
+    const top =
+      id === "about"
+        ? 0
+        : anchor.getBoundingClientRect().top +
+          window.scrollY -
+          (window.innerHeight - anchor.clientHeight) / 2
 
     window.scrollTo({ top: Math.max(0, top), behavior })
-  }
-
-  hashLinks.forEach(link => {
-    link.addEventListener("click", event => {
-      const section = getSectionForLink(link)
-      if (!section) return
-
-      event.preventDefault()
-      history.pushState(null, "", link.getAttribute("href")!)
-      scrollToSection(section)
-    })
-  })
-
-  function alignCurrentHash() {
-    if (!window.location.pathname.startsWith("/about")) return
-    const section = document.getElementById(window.location.hash.slice(1))
-    if (section) scrollToSection(section, "auto")
-  }
-
-  document.addEventListener("astro:page-load", alignCurrentHash)
-
-  let beforeLastIntersection: Element | null = null
-  let lastIntersection: Element | null = null
-
-  function setActive(link: Element) {
-    for (const hashLink of hashLinks) {
-      if (hashLink !== link) {
-        hashLink.classList.add("decoration-transparent")
-      }
-    }
-
-    link.classList.remove("decoration-transparent")
   }
 
   function getSectionForLink(element: Element) {
@@ -140,48 +107,107 @@ const { title } = Astro.props
     return document.getElementById(targetId)
   }
 
-  function observerCb(entry: IntersectionObserverEntry) {
-    const targetId = entry.target.id
-    let link = document.querySelector(`a[href^="/about#${targetId}"]`)
-
-    if (link == null) {
-      console.warn("link not found")
-      return
+  function initLayoutNav() {
+    const darkModeContainer = document.getElementById("dark-mode-container") as HTMLDivElement | null
+    if (darkModeContainer) {
+      darkModeContainer.className = "fixed right-[5vh] top-[5vh] z-10"
     }
 
-    if (!entry.isIntersecting) {
-      if (lastIntersection == null || beforeLastIntersection == null) {
+    const nav = document.getElementById("nav")
+    if (nav && !nav.dataset.glitched) {
+      nav.dataset.glitched = "true"
+      setTimeout(() => {
+        if (document.getElementById("nav")) {
+          glitchElement("nav")
+        }
+      }, 200)
+    }
+
+    const hashLinks = document.querySelectorAll('#nav a[href^="/#"]')
+
+    hashLinks.forEach(link => {
+      if ((link as HTMLElement).dataset.boundHash) return
+      ;(link as HTMLElement).dataset.boundHash = "true"
+      link.addEventListener("click", event => {
+        const section = getSectionForLink(link)
+        if (!section) return
+
+        event.preventDefault()
+        history.pushState(null, "", link.getAttribute("href")!)
+        scrollToSection(section)
+      })
+    })
+
+    if (window.location.pathname === "/" || window.location.pathname === "/index.html") {
+      const section = document.getElementById(window.location.hash.slice(1))
+      if (section) scrollToSection(section, "auto")
+    }
+
+    if (activeObserver) {
+      activeObserver.disconnect()
+      activeObserver = null
+    }
+
+    if (hashLinks.length === 0) return
+
+    let beforeLastIntersection: Element | null = null
+    let lastIntersection: Element | null = null
+
+    function setActive(link: Element) {
+      for (const hashLink of hashLinks) {
+        if (hashLink !== link) {
+          hashLink.classList.add("decoration-transparent")
+        }
+      }
+
+      link.classList.remove("decoration-transparent")
+    }
+
+    function observerCb(entry: IntersectionObserverEntry) {
+      const targetId = entry.target.id
+      const link = document.querySelector(`#nav a[href^="/#${targetId}"]`)
+
+      if (link == null) {
+        console.warn("link not found")
         return
       }
 
-      const section = getSectionForLink(beforeLastIntersection)
-      if (section != null && isElementInViewport(section)) {
-        setActive(beforeLastIntersection)
+      if (!entry.isIntersecting) {
+        if (lastIntersection == null || beforeLastIntersection == null) {
+          return
+        }
+
+        const section = getSectionForLink(beforeLastIntersection)
+        if (section != null && isElementInViewport(section)) {
+          setActive(beforeLastIntersection)
+        }
+      } else {
+        if (lastIntersection !== link) {
+          beforeLastIntersection = lastIntersection
+        }
+        lastIntersection = link
+        setActive(link)
       }
-    } else {
-      if (lastIntersection !== link) {
-        beforeLastIntersection = lastIntersection
+    }
+
+    activeObserver = new IntersectionObserver(
+      entries => {
+        entries.forEach(observerCb)
+      },
+      {
+        threshold: 0.5,
+      },
+    )
+
+    for (const link of hashLinks) {
+      const targetElement = getSectionForLink(link)
+      if (targetElement) {
+        activeObserver.observe(targetElement)
       }
-      lastIntersection = link
-      setActive(link)
     }
   }
 
-  const observer = new IntersectionObserver(
-    entries => {
-      entries.forEach(observerCb)
-    },
-    {
-      threshold: 0.5,
-    },
-  )
-
-  for (const link of hashLinks) {
-    const targetElement = getSectionForLink(link)
-    if (targetElement) {
-      observer.observe(targetElement)
-    }
-  }
+  document.addEventListener("astro:page-load", initLayoutNav)
 </script>
 
 <style lang="scss">
