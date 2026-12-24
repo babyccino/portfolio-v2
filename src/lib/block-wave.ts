@@ -50,6 +50,10 @@ export default class BlockWave {
   scrollVel = 0
   scrollImpulse = 0
 
+  // Hero name bounding rect in WebGL UV space (left, bottom, right, top)
+  nameRect = new THREE.Vector4(0, 0, 0, 0)
+  nameMetrics = { left: 0, top: 0, right: 0, bottom: 0, isFixed: true, valid: false }
+
   // Loop & lifecycle
   rafId: number | null = null
   lastFrameTime = 0
@@ -122,6 +126,7 @@ export default class BlockWave {
         uMouseVel: { value: this.mouseVel.clone() },
         uCursorActive: { value: 0.0 },
         uRipples: { value: this.ripples },
+        uNameRect: { value: this.nameRect.clone() },
       },
     })
 
@@ -130,6 +135,10 @@ export default class BlockWave {
 
     this.lastScrollY = window.scrollY
     this.syncScrollProgress()
+    this.measureNameRect()
+    document.fonts?.ready.then(() => {
+      if (!this.disposed) this.measureNameRect()
+    })
     this.colourSliderValue = this.colourSliderTarget
     this.scrollOffset = window.scrollY / Math.max(window.innerHeight, 1)
 
@@ -177,6 +186,52 @@ export default class BlockWave {
   private spawnRipple(nx: number, ny: number, strength: number) {
     this.ripples[this.nextRippleIndex].set(nx, ny, 0.0, strength)
     this.nextRippleIndex = (this.nextRippleIndex + 1) % MAX_RIPPLES
+  }
+
+  private measureNameRect() {
+    const el = document.getElementById("hero-name")
+    if (!el) {
+      this.nameMetrics.valid = false
+      this.nameRect.set(0, 0, 0, 0)
+      return
+    }
+    const rect = el.getBoundingClientRect()
+    const isFixed = window.getComputedStyle(el).position === "fixed"
+    // Measure tight text width rather than the full 320px column width
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const textRect = range.getBoundingClientRect()
+    const r = textRect.width > 0 ? textRect : rect
+
+    this.nameMetrics = {
+      left: r.left,
+      right: r.right,
+      top: isFixed ? r.top : r.top + window.scrollY,
+      bottom: isFixed ? r.bottom : r.bottom + window.scrollY,
+      isFixed,
+      valid: r.width > 0 && r.height > 0,
+    }
+    this.updateNameRectUniform()
+  }
+
+  private updateNameRectUniform() {
+    if (!this.nameMetrics.valid) {
+      this.nameRect.set(0, 0, 0, 0)
+      return
+    }
+    const w = Math.max(window.innerWidth, 1)
+    const h = Math.max(window.innerHeight, 1)
+    const scrollAdj = this.nameMetrics.isFixed ? 0 : window.scrollY
+    const topPx = this.nameMetrics.top - scrollAdj
+    const bottomPx = this.nameMetrics.bottom - scrollAdj
+
+    // Convert viewport px (top-down) to WebGL UV (bottom-up)
+    this.nameRect.set(
+      this.nameMetrics.left / w,
+      1.0 - bottomPx / h,
+      this.nameMetrics.right / w,
+      1.0 - topPx / h,
+    )
   }
 
   private syncScrollProgress() {
@@ -255,12 +310,14 @@ export default class BlockWave {
     this.material.uniforms.uAspect.value = width / height
 
     this.syncScrollProgress()
+    this.measureNameRect()
     if (this.reducedMotion) {
       this.renderFrame()
     }
   }
 
   private renderFrame() {
+    this.updateNameRectUniform()
     const u = this.material.uniforms
     u.uTime.value = this.time
     u.uDark.value = this.darkValue
@@ -271,6 +328,7 @@ export default class BlockWave {
     u.uSmoothMouse.value.copy(this.smoothMouse)
     u.uMouseVel.value.copy(this.mouseVel)
     u.uCursorActive.value = this.cursorActive
+    u.uNameRect.value.copy(this.nameRect)
 
     this.renderer.render(this.scene, this.camera)
   }

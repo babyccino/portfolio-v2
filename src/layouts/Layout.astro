@@ -23,47 +23,50 @@ const { title } = Astro.props
   </script>
 
   <a class="skip-main" href="#main" tabindex="0">Skip to main content</a>
-  <div
-    class="reveal-fade relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row"
-  >
+  <div class="relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row">
     <header
-      transition:name="nav"
-      transition:persist
-      transition:animate="none"
-      class="relative top-0 z-10 w-full p-8 pb-4 pl-12 pt-12 md:fixed md:top-1/2 md:w-80 md:-translate-y-1/2 md:pb-14 md:pt-0"
+      class="relative top-0 w-full p-8 pb-4 pl-12 pt-12 md:contents"
       id="nav"
     >
-      <div class="relative cursor-default text-5xl font-light text-gray-950 dark:text-gray-100">
+      <div
+        id="hero-name"
+        class="reveal-fade relative cursor-default text-5xl font-light text-[#f4f4f5] mix-blend-exclusion md:fixed md:top-1/2 md:w-80 md:-translate-y-[16.35rem] md:pl-12 md:pr-8"
+      >
         Gus Ryan
       </div>
-      <h2 class="mt-4 cursor-default text-2xl font-light text-gray-800 dark:text-gray-200">
-        Web Developer
-      </h2>
-      <nav
-        class="fixed left-6 top-1/2 z-10 -translate-y-1/2 pt-14 dark:text-gray-200 md:static md:mt-16 md:transform-none md:pt-0"
+      <div
+        id="nav-body"
+        class="reveal-fade md:fixed md:top-1/2 md:w-80 md:-translate-y-[13.35rem] md:pb-14 md:pl-12 md:pr-8"
       >
-        <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-100">
-          <li class="writing-vertical">
-            <Link content="About" href="/#about" />
-          </li>
-          <li class="writing-vertical">
-            <Link content="Experience" href="/#experience" />
-          </li>
-          <li class="writing-vertical">
-            <Link content="Projects" href="/#projects" />
-          </li>
-          <li class="writing-vertical">
-            <Link content="Resume" href="/resume" />
-          </li>
-        </ul>
-      </nav>
-      <SocialLinks />
+        <h2 class="mt-4 cursor-default text-2xl font-light text-gray-800 dark:text-gray-200">
+          Web Developer
+        </h2>
+        <nav
+          class="fixed left-6 top-1/2 z-10 -translate-y-1/2 pt-14 dark:text-gray-200 md:static md:mt-16 md:transform-none md:pt-0"
+        >
+          <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-100">
+            <li class="writing-vertical">
+              <Link content="About" href="/#about" />
+            </li>
+            <li class="writing-vertical">
+              <Link content="Experience" href="/#experience" />
+            </li>
+            <li class="writing-vertical">
+              <Link content="Projects" href="/#projects" />
+            </li>
+            <li class="writing-vertical">
+              <Link content="Resume" href="/resume" />
+            </li>
+          </ul>
+        </nav>
+        <SocialLinks />
+      </div>
     </header>
     <div aria-hidden="true">
       <div class="md:w-80"></div>
     </div>
     <div class="relative grow overflow-visible">
-      <div id="main-container" class="overflow-visible">
+      <div id="main-container" class="reveal-fade overflow-visible">
         <slot />
       </div>
     </div>
