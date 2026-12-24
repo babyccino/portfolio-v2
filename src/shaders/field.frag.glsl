@@ -154,11 +154,12 @@ void main() {
   float caustic = pow(clamp(1.0 - abs(f1 + f2 * 0.65) * 0.62, 0.0, 1.0), 7.2);
   float veil = smoothstep(-0.35, 0.95, 0.45 + 0.30 * f1 + 0.22 * f2 + 0.20 * f3);
 
-  // Silky cubic-out opening bloom — background emerges smoothly from darkness before text
-  float easedReveal = 1.0 - pow(1.0 - clamp(uReveal, 0.0, 1.0), 3.0);
+  // Slow, velvety S-curve opening bloom — background emerges gently from darkness first
+  float r = clamp(uReveal, 0.0, 1.0);
+  float easedReveal = r * r * (3.0 - 2.0 * r);
   float revealDist = length(p - vec2(0.14 * uAspect, 0.02));
-  float revealWave = smoothstep(revealDist - 0.65, revealDist + 0.35, easedReveal * 1.95);
-  float revealAmp = smoothstep(0.0, 0.85, easedReveal) * revealWave;
+  float revealWave = smoothstep(revealDist - 0.85, revealDist + 0.45, easedReveal * 2.0);
+  float revealAmp = easedReveal * revealWave;
 
   // Readability envelope: calm ground behind text, richer depth along margins & open canvas
   float isLandscape = smoothstep(0.75, 1.25, uAspect);

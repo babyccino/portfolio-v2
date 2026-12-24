@@ -122,7 +122,7 @@ const { title } = Astro.props
             if (root.dataset.reveal === "ready") {
               delete root.dataset.reveal
             }
-          }, 1700)
+          }, 2800)
         } else {
           window.__portfolioRevealed = true
         }
@@ -273,7 +273,7 @@ const { title } = Astro.props
 
   :global(html[data-reveal="ready"]) .reveal-fade {
     opacity: 1;
-    transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1) 450ms;
+    transition: opacity 1150ms cubic-bezier(0.22, 1, 0.36, 1) 1350ms;
   }
 
   @media (prefers-reduced-motion: reduce) {

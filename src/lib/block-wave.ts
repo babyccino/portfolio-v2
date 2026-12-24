@@ -8,7 +8,7 @@ import fieldFrag from "../shaders/field.frag.glsl"
 
 const MAX_RIPPLES = 6
 const RIPPLE_LIFETIME = 3.2
-const REVEAL_DURATION = 1.65
+const REVEAL_DURATION = 2.4
 
 export default class BlockWave {
   canvas: HTMLCanvasElement
