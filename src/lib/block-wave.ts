@@ -8,7 +8,7 @@ import fieldFrag from "../shaders/field.frag.glsl"
 
 const MAX_RIPPLES = 6
 const RIPPLE_LIFETIME = 3.2
-const REVEAL_DURATION = 2.4
+const REVEAL_DURATION = 2.0
 
 export default class BlockWave {
   canvas: HTMLCanvasElement
@@ -296,7 +296,7 @@ export default class BlockWave {
       const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05)
       this.lastFrameTime = now
 
-      // Smooth cubic-out opening reveal right in the shader
+      // Smooth opening silk emergence right in the shader (2.0s)
       if (this.revealProgress < 1.0) {
         this.revealProgress = Math.min(1.0, this.revealProgress + dt / REVEAL_DURATION)
       }
