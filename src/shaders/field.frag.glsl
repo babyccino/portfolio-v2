@@ -179,18 +179,20 @@ void main() {
   float ignitionBand = sin(localReveal * 3.14159265) * (1.0 - rSmooth * rSmooth);
   float ignitionSpark = ignitionBand * (ribbon * 0.65 + caustic * 1.15);
 
-  // Tactile animated 35mm blue-noise film grain
-  vec2 grainJitter = vec2(floor(t * 10.0) * 0.173, floor(t * 8.0) * 0.291);
+  // Tactile animated 35mm blue-noise film grain (slower cadence so it doesn't distract while reading)
+  vec2 grainJitter = vec2(floor(t * 6.0) * 0.173, floor(t * 5.0) * 0.291);
   vec2 noiseUv = fract(gl_FragCoord.xy / 1024.0 + grainJitter * 0.45);
   vec3 bnTex = texture2D(uBlueNoise, noiseUv).rgb;
   float bnScalar = bnTex.g;
 
-  // Readability envelope
+  // Stronger quiet zone around the text column so body copy stays effortless to read,
+  // while preserving rich prismatic colour & grain along the outer flanks and edges
   float isLandscape = smoothstep(0.75, 1.25, uAspect);
-  vec2 textCenter = mix(vec2(0.5, 0.48), vec2(0.42, 0.50), isLandscape);
-  vec2 textScale = mix(vec2(1.4, 0.9), vec2(1.15, 0.78), isLandscape);
-  float awayFromText = smoothstep(0.04, 0.72, length((uv - textCenter) * textScale));
-  float calmMask = mix(0.38, 1.0, awayFromText) * mix(0.76, 1.0, isLandscape);
+  vec2 textCenter = mix(vec2(0.50, 0.48), vec2(0.46, 0.50), isLandscape);
+  vec2 textScale = mix(vec2(1.25, 0.85), vec2(1.05, 0.72), isLandscape);
+  float awayFromText = smoothstep(0.14, 0.80, length((uv - textCenter) * textScale));
+  float calmMask = mix(0.18, 0.96, awayFromText) * mix(0.68, 1.0, isLandscape);
+  float grainQuiet = mix(0.42, 1.0, awayFromText);
 
   float cursorSheen = cursorFalloff * clamp(emergedRibbon, 0.0, 1.0);
   float activeRip = clamp(rippleCrest, 0.0, 1.0) * ribbonStage;
@@ -226,19 +228,19 @@ void main() {
   vec3 richSilk = mix(darkSilk, darkAccent, hueWave * 0.48);
   vec3 chromaSplit = vec3(ribbonR - ribbon1, 0.0, ribbonB - ribbon1) * ribbonStage;
 
-  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.48 * calmMask);
-  darkCol += richSilk * emergedRibbon * 0.32 * calmMask;
-  darkCol += darkCaustic * (emergedCaustic * 0.26 * calmMask + cursorSheen * 0.045);
-  darkCol += darkCaustic * ignitionSpark * 0.24 * (0.55 + 0.45 * calmMask);
-  darkCol += darkCaustic * activeRip * 0.12;
+  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.44 * calmMask);
+  darkCol += richSilk * emergedRibbon * 0.30 * calmMask;
+  darkCol += darkCaustic * (emergedCaustic * 0.22 * calmMask + cursorSheen * 0.04);
+  darkCol += darkCaustic * ignitionSpark * 0.24 * (0.45 + 0.55 * calmMask);
+  darkCol += darkCaustic * activeRip * 0.11;
 
-  // Prismatic edge dispersion + tactile film grain
+  // Prismatic edge dispersion + tactile film grain (calmer over text, richer on coloured margins)
   darkCol +=
-    vec3(chromaSplit.r * 0.24, (chromaSplit.r - chromaSplit.b) * 0.06, -chromaSplit.b * 0.28) *
+    vec3(chromaSplit.r * 0.22, (chromaSplit.r - chromaSplit.b) * 0.05, -chromaSplit.b * 0.26) *
     calmMask;
-  float filmGrain = (bnScalar - 0.5) * (0.055 + 0.06 * emergedRibbon * calmMask);
+  float filmGrain = (bnScalar - 0.5) * (0.046 * grainQuiet + 0.055 * emergedRibbon * calmMask);
   darkCol += vec3(filmGrain * 1.05, filmGrain * 0.96, filmGrain * 1.12) * smoothstep(0.0, 0.3, rSmooth);
-  darkCol += vec3(rippleChroma * 0.03, 0.0, -rippleChroma * 0.04) * ribbonStage;
+  darkCol += vec3(rippleChroma * 0.025, 0.0, -rippleChroma * 0.035) * ribbonStage;
 
   // ---- PRISMATIC LIGHT MODE PALETTE (anchored to #f9fafb / gray-50) ----
   vec3 lightBase = vec3(249.0, 250.0, 251.0) / 255.0;
@@ -273,7 +275,7 @@ void main() {
     richLightSilk,
     clamp(cursorSheen * 0.04 + activeRip * 0.10, 0.0, 0.24)
   );
-  lightCol += (bnTex - 0.5) * 0.034 * smoothstep(0.0, 0.3, rSmooth);
+  lightCol += (bnTex - 0.5) * (0.028 * grainQuiet + 0.012) * smoothstep(0.0, 0.3, rSmooth);
 
   vec3 color = mix(lightCol, darkCol, uDark);
 

@@ -343,7 +343,7 @@ export default class BlockWave {
         }
       }
 
-      this.time += dt * 0.55
+      this.time += dt * 0.36
       this.renderFrame()
     }
 
