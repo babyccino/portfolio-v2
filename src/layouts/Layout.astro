@@ -23,7 +23,7 @@ const { title } = Astro.props
   </script>
 
   <a class="skip-main" href="#main" tabindex="0">Skip to main content</a>
-  <div class="relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row">
+  <div class="reveal-fade relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row">
     <header
       transition:name="nav"
       transition:persist
@@ -31,25 +31,12 @@ const { title } = Astro.props
       class="relative top-0 z-10 w-full p-8 pb-4 pl-12 pt-12 md:fixed md:top-1/2 md:w-80 md:-translate-y-1/2 md:pb-14 md:pt-0"
       id="nav"
     >
-      <div
-        class="reveal-item relative cursor-default text-5xl font-light dark:text-gray-200"
-        style="--reveal-delay: 420ms"
-      >
-        Gus Ryan
-      </div>
-      <h2
-        class="reveal-item mt-4 cursor-default text-2xl font-light dark:text-gray-100"
-        style="--reveal-delay: 520ms"
-      >
-        Web Developer
-      </h2>
+      <div class="relative cursor-default text-5xl font-light dark:text-gray-200">Gus Ryan</div>
+      <h2 class="mt-4 cursor-default text-2xl font-light dark:text-gray-100">Web Developer</h2>
       <nav
         class="fixed left-6 top-1/2 z-10 -translate-y-1/2 pt-14 dark:text-gray-300 md:static md:mt-16 md:transform-none md:pt-0"
       >
-        <ul
-          class="reveal-item space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-200"
-          style="--reveal-delay: 620ms"
-        >
+        <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-200">
           <li class="writing-vertical">
             <Link content="About" href="/#about" />
           </li>
@@ -64,28 +51,18 @@ const { title } = Astro.props
           </li>
         </ul>
       </nav>
-      <div class="reveal-item" style="--reveal-delay: 720ms">
-        <SocialLinks />
-      </div>
+      <SocialLinks />
     </header>
     <div aria-hidden="true">
       <div class="md:w-80"></div>
     </div>
     <div class="relative grow overflow-visible">
-      <div
-        id="main-container"
-        class="reveal-item overflow-visible"
-        style="--reveal-delay: 640ms"
-      >
+      <div id="main-container" class="overflow-visible">
         <slot />
       </div>
     </div>
   </div>
-  <div
-    id="dark-mode-container"
-    class="reveal-item fixed right-[5vh] top-[5vh] z-10"
-    style="--reveal-delay: 740ms"
-  >
+  <div id="dark-mode-container" class="reveal-fade fixed right-[5vh] top-[5vh] z-10">
     <div transition:persist transition:animate="fade" transition:name="dark-mode-toggle">
       <DarkMode />
     </div>
@@ -145,7 +122,7 @@ const { title } = Astro.props
             if (root.dataset.reveal === "ready") {
               delete root.dataset.reveal
             }
-          }, 1900)
+          }, 1700)
         } else {
           window.__portfolioRevealed = true
         }
@@ -178,7 +155,7 @@ const { title } = Astro.props
   function initLayoutNav() {
     const darkModeContainer = document.getElementById("dark-mode-container") as HTMLDivElement | null
     if (darkModeContainer) {
-      darkModeContainer.className = "reveal-item fixed right-[5vh] top-[5vh] z-10"
+      darkModeContainer.className = "reveal-fade fixed right-[5vh] top-[5vh] z-10"
     }
 
     if (document.documentElement.dataset.reveal === "loading") {
@@ -289,24 +266,19 @@ const { title } = Astro.props
     }
   }
 
-  /* Smooth hardware-composited two-stage reveal (background blooms first, then text glides in) */
-  :global(html[data-reveal="loading"]) .reveal-item {
+  /* Smooth two-stage reveal: background blooms first, then all foreground fades in together */
+  :global(html[data-reveal="loading"]) .reveal-fade {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
   }
 
-  :global(html[data-reveal="ready"]) .reveal-item {
+  :global(html[data-reveal="ready"]) .reveal-fade {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
-    transition:
-      opacity 900ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
-      transform 950ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+    transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1) 450ms;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :global(html[data-reveal]) .reveal-item {
+    :global(html[data-reveal]) .reveal-fade {
       opacity: 1;
-      transform: none;
       transition: none;
     }
   }

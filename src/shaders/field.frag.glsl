@@ -110,7 +110,7 @@ void main() {
   float sBot = smoothstep(0.35, 1.0, s);
 
   // Shared low-frequency organic flow (2 cheap 2D simplex noises for 60fps mobile)
-  vec2 q = p * 0.85 + pointerWarp + rippleWarp + vec2(0.0, -uScrollOffset * 0.18);
+  vec2 q = p * 0.85 + pointerWarp + rippleWarp + vec2(0.0, -uScrollOffset * 0.12);
   float n1 = snoise2(q * 0.95 + vec2(t * 0.07, -t * 0.045));
   float n2 = snoise2(q * 1.35 + vec2(-t * 0.055, t * 0.075) + n1 * 0.6);
 

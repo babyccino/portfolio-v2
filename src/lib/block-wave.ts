@@ -190,7 +190,7 @@ export default class BlockWave {
     this.lastScrollY = y
 
     const normDy = dy / Math.max(window.innerHeight, 1)
-    this.scrollImpulse = THREE.MathUtils.clamp(this.scrollImpulse + normDy * 2.2, -1.5, 1.5)
+    this.scrollImpulse = THREE.MathUtils.clamp(this.scrollImpulse + normDy * 0.85, -0.8, 0.8)
     this.syncScrollProgress()
   }
 
@@ -305,10 +305,10 @@ export default class BlockWave {
       const darkTarget = this.darkMode ? 1.0 : 0.0
       this.darkValue += (darkTarget - this.darkValue) * Math.min(1, dt * 5.0)
 
-      // Critically-damped 2nd-order spring for weighty, delayed scroll shape & colour morphing
-      const morphOmega = 1.95
+      // Viscous overdamped 2nd-order spring for ultra-smooth, delayed scroll shape & colour morphing
+      const morphOmega = 0.85
       const morphForce = (this.colourSliderTarget - this.colourSliderValue) * morphOmega * morphOmega
-      this.colourSliderVel += (morphForce - 2 * morphOmega * this.colourSliderVel) * dt
+      this.colourSliderVel += (morphForce - 2.2 * morphOmega * this.colourSliderVel) * dt
       this.colourSliderValue = THREE.MathUtils.clamp(
         this.colourSliderValue + this.colourSliderVel * dt,
         0,
@@ -316,14 +316,14 @@ export default class BlockWave {
       )
 
       const scrollTarget = window.scrollY / Math.max(window.innerHeight, 1)
-      const offsetOmega = 2.15
+      const offsetOmega = 1.0
       const offsetForce = (scrollTarget - this.scrollOffset) * offsetOmega * offsetOmega
-      this.scrollOffsetVel += (offsetForce - 2 * offsetOmega * this.scrollOffsetVel) * dt
+      this.scrollOffsetVel += (offsetForce - 2.2 * offsetOmega * this.scrollOffsetVel) * dt
       this.scrollOffset += this.scrollOffsetVel * dt
 
-      // Lagged scroll current momentum (builds gently after scrolling, decays like deep water)
-      this.scrollImpulse *= Math.exp(-dt * 2.4)
-      this.scrollVel += (this.scrollImpulse - this.scrollVel) * Math.min(1, dt * 2.6)
+      // Very gentle lagged scroll drift (slowly gathers and settles like deep water)
+      this.scrollImpulse *= Math.exp(-dt * 1.2)
+      this.scrollVel += (this.scrollImpulse - this.scrollVel) * Math.min(1, dt * 1.1)
 
       // Smooth pointer inertia
       if (this.hasPointer) {
