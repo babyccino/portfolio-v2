@@ -26,6 +26,7 @@ export default class BlockWave {
 
   colourSliderTarget = 0.0
   colourSliderValue = 0.0
+  colourSliderVel = 0.0
 
   // Smooth pointer wake
   mouse = new THREE.Vector2(0.65, 0.45)
@@ -42,10 +43,12 @@ export default class BlockWave {
   )
   nextRippleIndex = 0
 
-  // Scroll physics
+  // Scroll physics (critically-damped 2nd-order lag for weighty, fluid inertia)
   lastScrollY = 0
   scrollOffset = 0
+  scrollOffsetVel = 0
   scrollVel = 0
+  scrollImpulse = 0
 
   // Loop & lifecycle
   rafId: number | null = null
@@ -127,6 +130,8 @@ export default class BlockWave {
 
     this.lastScrollY = window.scrollY
     this.syncScrollProgress()
+    this.colourSliderValue = this.colourSliderTarget
+    this.scrollOffset = window.scrollY / Math.max(window.innerHeight, 1)
 
     if (!this.reducedMotion) {
       // Soft opening wave bloom on mount
@@ -185,7 +190,7 @@ export default class BlockWave {
     this.lastScrollY = y
 
     const normDy = dy / Math.max(window.innerHeight, 1)
-    this.scrollVel = THREE.MathUtils.clamp(this.scrollVel + normDy * 3.8, -2.0, 2.0)
+    this.scrollImpulse = THREE.MathUtils.clamp(this.scrollImpulse + normDy * 2.2, -1.5, 1.5)
     this.syncScrollProgress()
   }
 
@@ -201,8 +206,8 @@ export default class BlockWave {
     } else {
       const dx = (nx - this.mouse.x) * (window.innerWidth / Math.max(window.innerHeight, 1))
       const dy = ny - this.mouse.y
-      this.mouseVel.x = THREE.MathUtils.clamp(this.mouseVel.x + dx * 1.4, -0.75, 0.75)
-      this.mouseVel.y = THREE.MathUtils.clamp(this.mouseVel.y + dy * 1.4, -0.75, 0.75)
+      this.mouseVel.x = THREE.MathUtils.clamp(this.mouseVel.x + dx * 0.7, -0.35, 0.35)
+      this.mouseVel.y = THREE.MathUtils.clamp(this.mouseVel.y + dy * 0.7, -0.35, 0.35)
       this.mouse.set(nx, ny)
     }
     this.cursorTargetActive = 1.0
@@ -211,7 +216,7 @@ export default class BlockWave {
   private onPointerDown(e: PointerEvent) {
     const nx = e.clientX / Math.max(window.innerWidth, 1)
     const ny = 1.0 - e.clientY / Math.max(window.innerHeight, 1)
-    this.spawnRipple(nx, ny, 0.65)
+    this.spawnRipple(nx, ny, 0.42)
     this.mouse.set(nx, ny)
     this.hasPointer = true
     if (e.pointerType !== "touch") {
@@ -300,19 +305,31 @@ export default class BlockWave {
       const darkTarget = this.darkMode ? 1.0 : 0.0
       this.darkValue += (darkTarget - this.darkValue) * Math.min(1, dt * 5.0)
 
-      // Smooth scroll shape & colour morphing
-      const diff = this.colourSliderTarget - this.colourSliderValue
-      this.colourSliderValue += diff * Math.min(1, dt * 4.2)
+      // Critically-damped 2nd-order spring for weighty, delayed scroll shape & colour morphing
+      const morphOmega = 1.95
+      const morphForce = (this.colourSliderTarget - this.colourSliderValue) * morphOmega * morphOmega
+      this.colourSliderVel += (morphForce - 2 * morphOmega * this.colourSliderVel) * dt
+      this.colourSliderValue = THREE.MathUtils.clamp(
+        this.colourSliderValue + this.colourSliderVel * dt,
+        0,
+        1,
+      )
 
-      const scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
-      this.scrollOffset += (scrollNorm - this.scrollOffset) * Math.min(1, dt * 6.0)
-      this.scrollVel *= Math.exp(-dt * 5.0)
+      const scrollTarget = window.scrollY / Math.max(window.innerHeight, 1)
+      const offsetOmega = 2.15
+      const offsetForce = (scrollTarget - this.scrollOffset) * offsetOmega * offsetOmega
+      this.scrollOffsetVel += (offsetForce - 2 * offsetOmega * this.scrollOffsetVel) * dt
+      this.scrollOffset += this.scrollOffsetVel * dt
+
+      // Lagged scroll current momentum (builds gently after scrolling, decays like deep water)
+      this.scrollImpulse *= Math.exp(-dt * 2.4)
+      this.scrollVel += (this.scrollImpulse - this.scrollVel) * Math.min(1, dt * 2.6)
 
       // Smooth pointer inertia
       if (this.hasPointer) {
         this.smoothMouse.lerp(this.mouse, Math.min(1, dt * 7.0))
       }
-      this.mouseVel.multiplyScalar(Math.exp(-dt * 4.2))
+      this.mouseVel.multiplyScalar(Math.exp(-dt * 6.0))
       this.cursorActive += (this.cursorTargetActive - this.cursorActive) * Math.min(1, dt * 4.0)
 
       // Advance analytical ripples

@@ -63,20 +63,26 @@ vec3 palette3(vec3 a, vec3 b, vec3 c, float s) {
   return mix(mix(a, b, t1), c, t2);
 }
 
+mat2 rot2(float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
 void main() {
   vec2 uv = vUv;
   vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
   vec2 mouseWorld = (uSmoothMouse - 0.5) * vec2(uAspect, 1.0);
 
-  // Tight, subtle pointer influence (small localized bend & whisper of sheen)
+  // Whisper-subtle, tightly localized pointer influence
   vec2 toCursor = p - mouseWorld;
   float cursorDist = length(toCursor);
-  float cursorFalloff = exp(-cursorDist * cursorDist * 24.0) * uCursorActive;
+  float cursorFalloff = exp(-cursorDist * cursorDist * 45.0) * uCursorActive;
   vec2 pointerWarp =
-    uMouseVel * cursorFalloff * 0.16 -
-    (toCursor / max(cursorDist, 0.02)) * cursorFalloff * 0.015;
+    uMouseVel * cursorFalloff * 0.045 -
+    (toCursor / max(cursorDist, 0.02)) * cursorFalloff * 0.004;
 
-  // Compact expanding click/tap shockwave ripples
+  // Delicate expanding click/tap ripples
   vec2 rippleWarp = vec2(0.0);
   float rippleCrest = 0.0;
   float rippleChroma = 0.0;
@@ -88,76 +94,65 @@ void main() {
       vec2 diff = p - ripWorld;
       float d = length(diff);
       float age = rip.z;
-      float front = age * 0.48;
+      float front = age * 0.44;
       float band = d - front;
-      float env = exp(-(band * band) / 0.0032) * exp(-age * 1.25) * rip.w;
-      float wave = sin(band * 32.0) * env;
-      rippleWarp += (diff / max(d, 0.004)) * wave * 0.055;
+      float env = exp(-(band * band) / 0.0026) * exp(-age * 1.4) * rip.w;
+      float wave = sin(band * 30.0) * env;
+      rippleWarp += (diff / max(d, 0.004)) * wave * 0.024;
       rippleCrest += max(wave, 0.0);
-      rippleChroma += cos(band * 32.0) * env;
+      rippleChroma += cos(band * 30.0) * env;
     }
   }
 
-  // Shared low-frequency organic flow (2 cheap 2D simplex noises for locked 60fps on mobile)
   float t = uTime;
-  float scrollPhase = uScrollVel * 0.2;
-  vec2 q = p * 0.85 + pointerWarp + rippleWarp + vec2(0.0, -uScrollOffset * 0.2);
+  float s = clamp(uColourSlider, 0.0, 1.0);
+  float sMid = smoothstep(0.0, 0.55, s);
+  float sBot = smoothstep(0.35, 1.0, s);
+
+  // Shared low-frequency organic flow (2 cheap 2D simplex noises for 60fps mobile)
+  vec2 q = p * 0.85 + pointerWarp + rippleWarp + vec2(0.0, -uScrollOffset * 0.18);
   float n1 = snoise2(q * 0.95 + vec2(t * 0.07, -t * 0.045));
   float n2 = snoise2(q * 1.35 + vec2(-t * 0.055, t * 0.075) + n1 * 0.6);
 
-  // ---- SCROLL-DRIVEN MORPHING FORMS ----
-  // Top (About):      Horizon silk — broad, serene diagonal atmospheric curtains
-  // Middle (Exp):     Kinetic streamlines — sleek, rhythmic flowing wave currents
-  // Bottom (Projects): Gravitational lens — sweeping orbital caustic arcs around a dark well
-  float s = uColourSlider;
-  float wAbout = 1.0 - smoothstep(0.05, 0.52, s);
-  float wProj = smoothstep(0.48, 0.95, s);
-  float wExp = clamp(1.0 - wAbout - wProj, 0.0, 1.0);
+  // ---- SINGLE CONTINUOUS DEFORMING FORM (NO CROSS-FADE) ----
+  // The exact same silk ribbons persist from top to bottom while scroll continuously:
+  //   1. Rotates the flow orientation (diagonal curtain -> sleek stream -> bowed arc)
+  //   2. Bends space itself via exact singularity-free curvature k (0 = straight, 1.3 = curved arcs)
+  //   3. Tightens spacing, sharpens folds, and shifts harmonic ripple character
+  float theta = mix(0.72, 0.14, sMid) - 0.52 * sBot;
+  vec2 rp = rot2(theta) * q;
 
-  // 1. Horizon Silk (About)
-  float diag = q.x * 0.72 + q.y * 0.68;
-  float crossDiag = -q.x * 0.68 + q.y * 0.72;
-  float a1 = sin(diag * 2.5 + n1 * 1.9 + n2 * 0.75 - t * 0.30 + scrollPhase);
-  float a2 = sin(diag * 3.7 - crossDiag * 1.05 + n2 * 2.0 + t * 0.22 - scrollPhase * 0.7);
-  float a3 = sin(crossDiag * 2.1 + n1 * 1.5 - n2 * 1.1 + t * 0.16);
-  float ribbonA =
-    pow(clamp(1.0 - abs(a1), 0.0, 1.0), 4.2) * 0.78 +
-    pow(clamp(1.0 - abs(a2), 0.0, 1.0), 5.4) * 0.52;
-  float causticA = pow(clamp(1.0 - abs(a1 + a2 * 0.65) * 0.62, 0.0, 1.0), 7.2);
-  float veilA = smoothstep(-0.35, 0.95, 0.45 + 0.30 * a1 + 0.22 * a2 + 0.20 * a3);
+  // Singularity-free continuous curvature:
+  //   k = 0  -> d = -rp.y  (exact parallel silk curtains)
+  //   k > 0  -> d = r - 1/k (the exact same lines smoothly bending into curved orbital arcs)
+  float k = 0.22 * sMid + 1.15 * sBot * sBot;
+  float denom = sqrt((k * rp.x) * (k * rp.x) + (1.0 - k * rp.y) * (1.0 - k * rp.y)) + 1.0;
+  float curvedAxis = -(k * dot(rp, rp) - 2.0 * rp.y) / denom;
+  float alongAxis = rp.x;
 
-  // 2. Kinetic Streamlines (Experience)
-  float flowY = q.y * 1.15 - q.x * 0.24 + n1 * 0.44;
-  float flowX = q.x * 0.65 + n2 * 0.52 - t * 0.22;
-  float e1 = sin(flowY * 5.0 + sin(flowX * 2.3) * 1.1 - t * 0.36 + scrollPhase);
-  float e2 = sin(flowY * 7.6 - flowX * 1.55 + n2 * 1.55 + t * 0.26);
-  float ribbonE =
-    pow(clamp(1.0 - abs(e1), 0.0, 1.0), 5.6) * 0.76 +
-    pow(clamp(1.0 - abs(e2), 0.0, 1.0), 7.4) * 0.52;
-  float causticE = pow(clamp(1.0 - abs(e1 * 0.8 - e2 * 0.6), 0.0, 1.0), 8.0);
-  float veilE = smoothstep(-0.25, 0.92, 0.42 + 0.30 * e1 + 0.22 * e2);
+  // Continuous evolution of ribbon density, turbulence, harmonic undulation, and fold sharpness
+  float freq1 = 2.45 + 1.45 * sMid + 0.95 * sBot;
+  float freq2 = 3.65 + 2.35 * sMid + 1.15 * sBot;
+  float turb = mix(1.95, 1.25, sMid) + 0.35 * sBot;
+  float harmonicAmp = 0.15 + 0.75 * sMid * (1.0 - 0.4 * sBot);
+  float foldSharp1 = 3.8 + 1.9 * sMid - 0.4 * sBot;
+  float foldSharp2 = 5.0 + 2.2 * sMid - 0.3 * sBot;
 
-  // 3. Gravitational Lens / Orbital Caustics (Projects)
-  float isLandscape = smoothstep(0.75, 1.25, uAspect);
-  vec2 wellPos = mix(vec2(0.26 * uAspect, -0.14), vec2(0.36 * uAspect, -0.05), isLandscape);
-  vec2 rel = (p + pointerWarp + rippleWarp) * 0.88 - wellPos;
-  float rad = length(rel);
-  float ang = atan(rel.y, rel.x);
-  float lens = log(rad + 0.14) * 3.8;
-  float p1 = sin(lens * 1.85 - ang * 2.0 + n1 * 1.35 - t * 0.32);
-  float p2 = sin(rad * 7.2 + n2 * 1.55 - t * 0.40 + scrollPhase);
-  float coreFade = smoothstep(0.03, 0.22, rad);
-  float ribbonP =
-    (pow(clamp(1.0 - abs(p1), 0.0, 1.0), 5.0) * 0.72 +
-      pow(clamp(1.0 - abs(p2), 0.0, 1.0), 6.5) * 0.58) *
-    coreFade;
-  float causticP = pow(clamp(1.0 - abs(p1 + p2 * 0.7) * 0.62, 0.0, 1.0), 7.5) * coreFade;
-  float veilP = smoothstep(-0.3, 0.95, 0.42 + 0.28 * p1 + 0.28 * p2) * (0.28 + 0.72 * coreFade);
+  float scrollPhase = uScrollVel * 0.18;
+  float harmonic = sin(alongAxis * (2.2 + 1.1 * sMid) - t * 0.24 + n2 * 0.85) * harmonicAmp;
 
-  // Seamless morph across scroll depth
-  float ribbon = ribbonA * wAbout + ribbonE * wExp + ribbonP * wProj;
-  float caustic = causticA * wAbout + causticE * wExp + causticP * wProj;
-  float veil = veilA * wAbout + veilE * wExp + veilP * wProj;
+  float f1 = sin(curvedAxis * freq1 + n1 * turb + n2 * 0.65 + harmonic - t * 0.32 + scrollPhase);
+  float f2 = sin(
+    curvedAxis * freq2 - alongAxis * (0.95 + 0.45 * sMid) + n2 * (1.85 - 0.25 * sMid) +
+      t * 0.24 - scrollPhase * 0.6
+  );
+  float f3 = sin(alongAxis * 2.1 + curvedAxis * 1.1 + n1 * 1.4 - n2 * 1.1 + t * 0.16);
+
+  float ribbon1 = pow(clamp(1.0 - abs(f1), 0.0, 1.0), foldSharp1);
+  float ribbon2 = pow(clamp(1.0 - abs(f2), 0.0, 1.0), foldSharp2);
+  float ribbon = ribbon1 * 0.78 + ribbon2 * 0.54;
+  float caustic = pow(clamp(1.0 - abs(f1 + f2 * 0.65) * 0.62, 0.0, 1.0), 7.2);
+  float veil = smoothstep(-0.35, 0.95, 0.45 + 0.30 * f1 + 0.22 * f2 + 0.20 * f3);
 
   // Silky cubic-out opening bloom — background emerges smoothly from darkness before text
   float easedReveal = 1.0 - pow(1.0 - clamp(uReveal, 0.0, 1.0), 3.0);
@@ -166,21 +161,22 @@ void main() {
   float revealAmp = smoothstep(0.0, 0.85, easedReveal) * revealWave;
 
   // Readability envelope: calm ground behind text, richer depth along margins & open canvas
+  float isLandscape = smoothstep(0.75, 1.25, uAspect);
   vec2 textCenter = mix(vec2(0.5, 0.48), vec2(0.42, 0.50), isLandscape);
   vec2 textScale = mix(vec2(1.4, 0.9), vec2(1.15, 0.78), isLandscape);
   float awayFromText = smoothstep(0.05, 0.75, length((uv - textCenter) * textScale));
   float calmMask = mix(0.36, 0.95, awayFromText) * mix(0.72, 1.0, isLandscape);
 
-  // Subtle localized pointer sheen
-  float cursorSheen = cursorFalloff * (0.14 + 0.86 * clamp(ribbon, 0.0, 1.0));
+  // Barely perceptible sheen strictly on ribbon crests directly under the pointer
+  float cursorSheen = cursorFalloff * clamp(ribbon, 0.0, 1.0);
   float activeRip = clamp(rippleCrest, 0.0, 1.0);
 
   // ---- DARK MODE PALETTE (anchored to #030712 / gray-950) ----
   vec3 darkBase = vec3(3.0, 7.0, 18.0) / 255.0;
   vec3 darkVeil = palette3(
-    vec3(24.0, 32.0, 68.0) / 255.0,   // About: nocturnal indigo
-    vec3(8.0, 44.0, 56.0) / 255.0,    // Experience: abyssal teal
-    vec3(36.0, 22.0, 62.0) / 255.0,   // Projects: cosmic twilight plum
+    vec3(24.0, 32.0, 68.0) / 255.0,
+    vec3(8.0, 44.0, 56.0) / 255.0,
+    vec3(36.0, 22.0, 62.0) / 255.0,
     s
   );
   vec3 darkSilk = palette3(
@@ -198,11 +194,10 @@ void main() {
 
   vec3 darkCol = mix(darkBase, darkVeil, veil * 0.44 * calmMask * revealAmp);
   darkCol += darkSilk * ribbon * 0.28 * calmMask * revealAmp;
-  darkCol += darkCaustic * (caustic * 0.24 * calmMask + cursorSheen * 0.11) * revealAmp;
+  darkCol += darkCaustic * (caustic * 0.24 * calmMask + cursorSheen * 0.04) * revealAmp;
 
-  // Crisp localized shimmer on click/tap ripples
-  darkCol += darkCaustic * activeRip * 0.22 * revealAmp;
-  darkCol += vec3(rippleChroma * 0.06, 0.0, -rippleChroma * 0.08) * revealAmp;
+  darkCol += darkCaustic * activeRip * 0.11 * revealAmp;
+  darkCol += vec3(rippleChroma * 0.025, 0.0, -rippleChroma * 0.035) * revealAmp;
 
   // ---- LIGHT MODE PALETTE (anchored to #f9fafb / gray-50) ----
   vec3 lightBase = vec3(249.0, 250.0, 251.0) / 255.0;
@@ -228,7 +223,7 @@ void main() {
   lightCol = mix(
     lightCol,
     lightSilk,
-    clamp((cursorSheen * 0.09 + activeRip * 0.18) * revealAmp, 0.0, 0.30)
+    clamp((cursorSheen * 0.035 + activeRip * 0.09) * revealAmp, 0.0, 0.22)
   );
 
   vec3 color = mix(lightCol, darkCol, uDark);
