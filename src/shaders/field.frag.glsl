@@ -13,7 +13,6 @@ uniform vec2 uSmoothMouse;
 uniform vec2 uMouseVel;
 uniform float uCursorActive;
 uniform vec4 uRipples[6];
-uniform vec4 uNameRect;
 
 varying vec2 vUv;
 
@@ -202,14 +201,6 @@ void main() {
   float calmMask = mix(0.18, 0.96, awayFromText) * mix(0.68, 1.0, isLandscape);
   float grainQuiet = mix(0.42, 1.0, awayFromText);
 
-  // Softly awaken passing prismatic silk lines right behind #hero-name so they slice
-  // vividly through the `mix-blend-exclusion` letters (zero box/halo where no lines exist)
-  vec2 nameDelta = max(max(uNameRect.xy - uv, uv - uNameRect.zw), vec2(0.0));
-  float nameDist = length(nameDelta * vec2(uAspect, 1.0));
-  float hasName = step(0.001, uNameRect.z - uNameRect.x);
-  float nameHalo = exp(-nameDist * nameDist * 130.0) * hasName;
-  float nameCalm = mix(calmMask, 1.0, nameHalo * 0.85);
-
   float cursorSheen = cursorFalloff * clamp(emergedRibbon, 0.0, 1.0);
   float activeRip = clamp(rippleCrest, 0.0, 1.0) * ribbonStage;
 
@@ -250,30 +241,21 @@ void main() {
     darkCol,
     richSilk,
     clamp(
-      (emergedDarkLine * 0.36 + emergedCaustic * 0.14) * nameCalm +
-        nameHalo * emergedDarkLine * 0.34 +
-        ignitionSpark * 0.15,
+      (emergedDarkLine * 0.36 + emergedCaustic * 0.14) * calmMask + ignitionSpark * 0.15,
       0.0,
-      0.68
+      0.48
     )
   );
   darkCol = mix(
     darkCol,
     darkCaustic,
-    clamp(
-      emergedCaustic * 0.14 * nameCalm +
-        nameHalo * emergedCaustic * 0.28 +
-        cursorSheen * 0.035 +
-        activeRip * 0.09,
-      0.0,
-      0.42
-    )
+    clamp(emergedCaustic * 0.14 * calmMask + cursorSheen * 0.035 + activeRip * 0.09, 0.0, 0.24)
   );
 
   // Delicate prismatic edge rim + refined blue-noise grain matching light mode's restraint
   darkCol +=
     vec3(chromaSplit.r * 0.09, (chromaSplit.r - chromaSplit.b) * 0.02, -chromaSplit.b * 0.11) *
-    (calmMask + nameHalo * 0.85);
+    calmMask;
   darkCol += (bnTex - 0.5) * (0.026 * grainQuiet + 0.012) * smoothstep(0.0, 0.3, rSmooth);
   darkCol += vec3(rippleChroma * 0.02, 0.0, -rippleChroma * 0.025) * ribbonStage;
 
@@ -303,13 +285,7 @@ void main() {
   lightCol = mix(
     lightCol,
     richLightSilk,
-    clamp(
-      (emergedRibbon * 0.28 + emergedCaustic * 0.20) * nameCalm +
-        nameHalo * emergedRibbon * 0.30 +
-        ignitionSpark * 0.18,
-      0.0,
-      0.62
-    )
+    clamp((emergedRibbon * 0.28 + emergedCaustic * 0.20) * calmMask + ignitionSpark * 0.18, 0.0, 0.46)
   );
   lightCol = mix(
     lightCol,

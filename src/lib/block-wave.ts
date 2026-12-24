@@ -10,6 +10,27 @@ const MAX_RIPPLES = 6
 const RIPPLE_LIFETIME = 3.2
 const REVEAL_DURATION = 2.0
 
+type RGB = [number, number, number]
+
+function smoothstep(edge0: number, edge1: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
+function mixRgb(a: RGB, b: RGB, t: number): RGB {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+function palette3Rgb(a: RGB, b: RGB, c: RGB, s: number): RGB {
+  const t1 = smoothstep(0.0, 0.52, s)
+  const t2 = smoothstep(0.48, 1.0, s)
+  return mixRgb(mixRgb(a, b, t1), c, t2)
+}
+
+function toCssRgb(c: RGB) {
+  return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`
+}
+
 export default class BlockWave {
   canvas: HTMLCanvasElement
   renderer: THREE.WebGLRenderer
@@ -50,8 +71,8 @@ export default class BlockWave {
   scrollVel = 0
   scrollImpulse = 0
 
-  // Hero name bounding rect in WebGL UV space (left, bottom, right, top)
-  nameRect = new THREE.Vector4(0, 0, 0, 0)
+  // Hero name live wave-coupled ink element & cached layout bounds
+  heroNameEl: HTMLElement | null = null
   nameMetrics = { left: 0, top: 0, right: 0, bottom: 0, isFixed: true, valid: false }
 
   // Loop & lifecycle
@@ -126,7 +147,6 @@ export default class BlockWave {
         uMouseVel: { value: this.mouseVel.clone() },
         uCursorActive: { value: 0.0 },
         uRipples: { value: this.ripples },
-        uNameRect: { value: this.nameRect.clone() },
       },
     })
 
@@ -190,48 +210,121 @@ export default class BlockWave {
 
   private measureNameRect() {
     const el = document.getElementById("hero-name")
+    this.heroNameEl = el
     if (!el) {
       this.nameMetrics.valid = false
-      this.nameRect.set(0, 0, 0, 0)
       return
     }
     const rect = el.getBoundingClientRect()
-    const isFixed = window.getComputedStyle(el).position === "fixed"
-    // Measure tight text width rather than the full 320px column width
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const textRect = range.getBoundingClientRect()
-    const r = textRect.width > 0 ? textRect : rect
-
+    const headerEl = el.closest("header") ?? el
+    const isFixed = window.getComputedStyle(headerEl).position === "fixed"
     this.nameMetrics = {
-      left: r.left,
-      right: r.right,
-      top: isFixed ? r.top : r.top + window.scrollY,
-      bottom: isFixed ? r.bottom : r.bottom + window.scrollY,
+      left: rect.left,
+      right: rect.right,
+      top: isFixed ? rect.top : rect.top + window.scrollY,
+      bottom: isFixed ? rect.bottom : rect.bottom + window.scrollY,
       isFixed,
-      valid: r.width > 0 && r.height > 0,
+      valid: rect.width > 0 && rect.height > 0,
     }
-    this.updateNameRectUniform()
+    if (!this.reducedMotion) {
+      el.dataset.bgSync = "true"
+    }
   }
 
-  private updateNameRectUniform() {
-    if (!this.nameMetrics.valid) {
-      this.nameRect.set(0, 0, 0, 0)
-      return
-    }
+  // Evaluates the same live silk-ribbon geometry, scroll palette, and ripples across
+  // `#hero-name` so passing background ribbons visibly wash colour through each letter
+  // in both light mode and dark mode.
+  private updateHeroNameBlend() {
+    const el = this.heroNameEl
+    if (!el || !this.nameMetrics.valid || this.reducedMotion) return
+
     const w = Math.max(window.innerWidth, 1)
     const h = Math.max(window.innerHeight, 1)
+    const aspect = w / h
     const scrollAdj = this.nameMetrics.isFixed ? 0 : window.scrollY
-    const topPx = this.nameMetrics.top - scrollAdj
-    const bottomPx = this.nameMetrics.bottom - scrollAdj
+    const midY = (this.nameMetrics.top + this.nameMetrics.bottom) * 0.5 - scrollAdj
+    const uvY = 1.0 - midY / h
 
-    // Convert viewport px (top-down) to WebGL UV (bottom-up)
-    this.nameRect.set(
-      this.nameMetrics.left / w,
-      1.0 - bottomPx / h,
-      this.nameMetrics.right / w,
-      1.0 - topPx / h,
-    )
+    const s = Math.max(0, Math.min(1, this.colourSliderValue))
+    const sMid = smoothstep(0.0, 0.55, s)
+    const sBot = smoothstep(0.35, 1.0, s)
+    const t = this.time
+
+    const theta = 0.72 + (0.14 - 0.72) * sMid - 0.52 * sBot
+    const cosT = Math.cos(theta)
+    const sinT = Math.sin(theta)
+    const k = 0.22 * sMid + 1.15 * sBot * sBot
+    const freq1 = 2.45 + 1.45 * sMid + 0.95 * sBot
+    const freq2 = 3.65 + 2.35 * sMid + 1.15 * sBot
+    const scrollPhase = this.scrollVel * 0.18
+
+    // High-contrast vivid jewel hues for Light Mode, luminous hues for Dark Mode
+    const lightBase: RGB = [17, 24, 39]
+    const lightPrimary = palette3Rgb([67, 82, 208], [13, 138, 150], [124, 58, 214], s)
+    const lightSecondary = palette3Rgb([212, 68, 136], [16, 168, 132], [37, 118, 224], s)
+
+    const darkBase: RGB = [241, 245, 249]
+    const darkPrimary = palette3Rgb([116, 178, 255], [76, 224, 218], [198, 138, 255], s)
+    const darkSecondary = palette3Rgb([244, 128, 206], [116, 242, 198], [96, 206, 252], s)
+
+    const baseCol = mixRgb(lightBase, darkBase, this.darkValue)
+    const primCol = mixRgb(lightPrimary, darkPrimary, this.darkValue)
+    const secCol = mixRgb(lightSecondary, darkSecondary, this.darkValue)
+
+    const stops: string[] = []
+    const sampleCount = 5
+    for (let i = 0; i < sampleCount; i++) {
+      const frac = i / (sampleCount - 1)
+      const xPx = this.nameMetrics.left + (this.nameMetrics.right - this.nameMetrics.left) * frac
+      const uvX = xPx / w
+
+      const px = (uvX - 0.5) * aspect
+      const py = uvY - 0.5
+      const qx = px * 0.85
+      const qy = py * 0.85 - this.scrollOffset * 0.12
+
+      // GLSL mat2(c, -s, s, c) * q (column-major)
+      const rpx = cosT * qx + sinT * qy
+      const rpy = -sinT * qx + cosT * qy
+      const denom = Math.sqrt(k * rpx * (k * rpx) + (1 - k * rpy) * (1 - k * rpy)) + 1
+      const curvedAxis = -(k * (rpx * rpx + rpy * rpy) - 2 * rpy) / denom
+
+      // Organic drift term matching the shader's slow flow cadence
+      const flow =
+        Math.sin(qx * 1.45 + t * 0.11) * Math.cos(qy * 1.45 - t * 0.08) * 0.75 +
+        Math.sin(rpx * 2.1 - t * 0.24) * 0.25
+
+      const f1 = Math.sin(curvedAxis * freq1 + flow * 1.4 - t * 0.32 + scrollPhase)
+      const f2 = Math.sin(
+        curvedAxis * freq2 - rpx * (0.95 + 0.45 * sMid) + flow + t * 0.24 - scrollPhase * 0.6,
+      )
+
+      let energy =
+        Math.pow(Math.max(0, 1 - Math.abs(f1)), 2.2) * 0.85 +
+        Math.pow(Math.max(0, 1 - Math.abs(f2)), 2.8) * 0.45
+
+      // Active click/tap ripples visibly wash across the name as the wavefront hits
+      for (let j = 0; j < MAX_RIPPLES; j++) {
+        const rip = this.ripples[j]
+        if (rip.w > 0.001) {
+          const rx = (rip.x - 0.5) * aspect
+          const ry = rip.y - 0.5
+          const d = Math.hypot(px - rx, py - ry)
+          const band = d - rip.z * 0.44
+          const env = Math.exp(-(band * band) / 0.004) * Math.exp(-rip.z * 1.4) * rip.w
+          energy += Math.max(0, Math.sin(band * 30)) * env * 1.1
+        }
+      }
+
+      const blend = Math.min(0.92, energy * 0.88)
+      const hueMix = 0.5 + 0.5 * Math.sin(rpx * 2.4 + frac * 1.8 - t * 0.35)
+      const ribbonCol = mixRgb(primCol, secCol, hueMix)
+      const col = mixRgb(baseCol, ribbonCol, blend)
+      stops.push(`${toCssRgb(col)} ${Math.round(frac * 100)}%`)
+    }
+
+    const angleDeg = Math.round(90 + (theta * 180) / Math.PI * 0.35)
+    el.style.setProperty("--hero-wave-bg", `linear-gradient(${angleDeg}deg, ${stops.join(", ")})`)
   }
 
   private syncScrollProgress() {
@@ -317,7 +410,6 @@ export default class BlockWave {
   }
 
   private renderFrame() {
-    this.updateNameRectUniform()
     const u = this.material.uniforms
     u.uTime.value = this.time
     u.uDark.value = this.darkValue
@@ -328,9 +420,9 @@ export default class BlockWave {
     u.uSmoothMouse.value.copy(this.smoothMouse)
     u.uMouseVel.value.copy(this.mouseVel)
     u.uCursorActive.value = this.cursorActive
-    u.uNameRect.value.copy(this.nameRect)
 
     this.renderer.render(this.scene, this.camera)
+    this.updateHeroNameBlend()
   }
 
   animate() {
@@ -436,6 +528,12 @@ export default class BlockWave {
     window.removeEventListener("pointermove", this.boundPointerMove)
     window.removeEventListener("pointerdown", this.boundPointerDown)
     document.removeEventListener("pointerleave", this.boundPointerLeave)
+
+    if (this.heroNameEl) {
+      delete this.heroNameEl.dataset.bgSync
+      this.heroNameEl.style.removeProperty("--hero-wave-bg")
+      this.heroNameEl = null
+    }
 
     this.material.dispose()
     this.quadGeo.dispose()
