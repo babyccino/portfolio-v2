@@ -71,13 +71,15 @@ mat2 rot2(float a) {
 
 void main() {
   vec2 uv = vUv;
-  vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
-  vec2 mouseWorld = (uSmoothMouse - 0.5) * vec2(uAspect, 1.0);
+  float t = uTime;
 
-  // Opening choreography progress (0 -> 1): ribbons uncoil and ignite out of pure black/alabaster
+  // Opening choreography progress (0 -> 1)
   float r = clamp(uReveal, 0.0, 1.0);
   float rSmooth = r * r * (3.0 - 2.0 * r);
   float uncoil = (1.0 - rSmooth) * (1.0 - rSmooth);
+
+  vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
+  vec2 mouseWorld = (uSmoothMouse - 0.5) * vec2(uAspect, 1.0);
 
   // Whisper-subtle, tightly localized pointer influence
   vec2 toCursor = p - mouseWorld;
@@ -109,7 +111,6 @@ void main() {
     }
   }
 
-  float t = uTime;
   float s = clamp(uColourSlider, 0.0, 1.0);
   float sMid = smoothstep(0.0, 0.55, s);
   float sBot = smoothstep(0.35, 1.0, s);
@@ -120,13 +121,9 @@ void main() {
   float n2 = snoise2(q * 1.35 + vec2(-t * 0.055, t * 0.075) + n1 * 0.6);
 
   // ---- SINGLE CONTINUOUS DEFORMING FORM (NO CROSS-FADE) ----
-  // Gently uncoils into place during intro, then continuously rotates, bends, and tightens on scroll
   float theta = mix(0.72, 0.14, sMid) - 0.52 * sBot + uncoil * 0.34;
   vec2 rp = rot2(theta) * q;
 
-  // Singularity-free continuous curvature:
-  //   k = 0  -> exact parallel silk curtains
-  //   k > 0  -> the exact same lines smoothly bending into curved orbital arcs
   float k = 0.22 * sMid + 1.15 * sBot * sBot;
   float denom = sqrt((k * rp.x) * (k * rp.x) + (1.0 - k * rp.y) * (1.0 - k * rp.y)) + 1.0;
   float curvedAxis = -(k * dot(rp, rp) - 2.0 * rp.y) / denom;
@@ -143,26 +140,28 @@ void main() {
   float introPhase = -uncoil * 2.1;
   float harmonic = sin(alongAxis * (2.2 + 1.1 * sMid) - t * 0.24 + n2 * 0.85) * harmonicAmp;
 
-  float f1 = sin(
-    curvedAxis * freq1 + n1 * turb + n2 * 0.65 + harmonic - t * 0.32 + scrollPhase + introPhase
-  );
-  float f2 = sin(
+  float phase1 =
+    curvedAxis * freq1 + n1 * turb + n2 * 0.65 + harmonic - t * 0.32 + scrollPhase + introPhase;
+  float phase2 =
     curvedAxis * freq2 - alongAxis * (0.95 + 0.45 * sMid) + n2 * (1.85 - 0.25 * sMid) +
-      t * 0.24 - scrollPhase * 0.6 - introPhase * 0.65
-  );
+    t * 0.24 - scrollPhase * 0.6 - introPhase * 0.65;
+
+  float f1 = sin(phase1);
+  float f2 = sin(phase2);
   float f3 = sin(alongAxis * 2.1 + curvedAxis * 1.1 + n1 * 1.4 - n2 * 1.1 + t * 0.16);
+
+  // Prismatic RGB channel dispersion along ribbon folds
+  float dispAmt = 0.22;
+  float ribbonR = pow(clamp(1.0 - abs(sin(phase1 + dispAmt)), 0.0, 1.0), foldSharp1);
+  float ribbonB = pow(clamp(1.0 - abs(sin(phase1 - dispAmt)), 0.0, 1.0), foldSharp1);
 
   float ribbon1 = pow(clamp(1.0 - abs(f1), 0.0, 1.0), foldSharp1);
   float ribbon2 = pow(clamp(1.0 - abs(f2), 0.0, 1.0), foldSharp2);
   float ribbon = ribbon1 * 0.78 + ribbon2 * 0.54;
-  float caustic = pow(clamp(1.0 - abs(f1 + f2 * 0.65) * 0.62, 0.0, 1.0), 7.2);
+  float caustic = pow(clamp(1.0 - abs(f1 + f2 * 0.65) * 0.62, 0.0, 1.0), 6.5);
   float veil = smoothstep(-0.35, 0.95, 0.45 + 0.30 * f1 + 0.22 * f2 + 0.20 * f3);
 
   // ---- SILK UNFURL & CAUSTIC IGNITION INTRO ----
-  // Instead of a flat opacity fade, an organic wavefront sweeps diagonally across the void:
-  //   1. Thin luminous caustic threads break the dark surface first
-  //   2. A fleeting shimmer travels along each ribbon as it awakens and widens into silk folds
-  //   3. The deep atmospheric veil fills in last beneath the living ribbons
   float sweepCoord = uv.x * 0.62 + (1.0 - uv.y) * 0.38 + n1 * 0.16;
   float frontPos = mix(-0.32, 1.88, rSmooth);
   float localReveal = clamp((frontPos - sweepCoord) / 0.58, 0.0, 1.0);
@@ -172,89 +171,111 @@ void main() {
   float ribbonStage = smoothstep(0.10, 0.78, localReveal);
   float veilStage = smoothstep(0.30, 1.0, localReveal);
 
-  // Crests emerge first as crisp liquid threads, then relax and widen into full folds
   float emergedCaustic = pow(max(caustic, 0.0), mix(1.9, 1.0, causticStage)) * causticStage;
   float emergedRibbon =
     mix(smoothstep(0.32, 0.95, ribbon) * ribbon, ribbon, ribbonStage) * ribbonStage;
   float emergedVeil = veil * veilStage;
 
-  // Fleeting specular ignition along the passing wavefront strictly on the silk filaments
   float ignitionBand = sin(localReveal * 3.14159265) * (1.0 - rSmooth * rSmooth);
   float ignitionSpark = ignitionBand * (ribbon * 0.65 + caustic * 1.15);
 
-  // Readability envelope: calm ground behind text, richer depth along margins & open canvas
+  // Tactile animated 35mm blue-noise film grain
+  vec2 grainJitter = vec2(floor(t * 10.0) * 0.173, floor(t * 8.0) * 0.291);
+  vec2 noiseUv = fract(gl_FragCoord.xy / 1024.0 + grainJitter * 0.45);
+  vec3 bnTex = texture2D(uBlueNoise, noiseUv).rgb;
+  float bnScalar = bnTex.g;
+
+  // Readability envelope
   float isLandscape = smoothstep(0.75, 1.25, uAspect);
   vec2 textCenter = mix(vec2(0.5, 0.48), vec2(0.42, 0.50), isLandscape);
   vec2 textScale = mix(vec2(1.4, 0.9), vec2(1.15, 0.78), isLandscape);
-  float awayFromText = smoothstep(0.05, 0.75, length((uv - textCenter) * textScale));
-  float calmMask = mix(0.36, 0.95, awayFromText) * mix(0.72, 1.0, isLandscape);
+  float awayFromText = smoothstep(0.04, 0.72, length((uv - textCenter) * textScale));
+  float calmMask = mix(0.38, 1.0, awayFromText) * mix(0.76, 1.0, isLandscape);
 
-  // Barely perceptible sheen strictly on ribbon crests directly under the pointer
   float cursorSheen = cursorFalloff * clamp(emergedRibbon, 0.0, 1.0);
   float activeRip = clamp(rippleCrest, 0.0, 1.0) * ribbonStage;
 
-  // ---- DARK MODE PALETTE (anchored to #030712 / gray-950) ----
+  // ---- PRISMATIC DARK MODE PALETTE (anchored to #030712 / gray-950) ----
   vec3 darkBase = vec3(3.0, 7.0, 18.0) / 255.0;
   vec3 darkVeil = palette3(
-    vec3(24.0, 32.0, 68.0) / 255.0,
-    vec3(8.0, 44.0, 56.0) / 255.0,
-    vec3(36.0, 22.0, 62.0) / 255.0,
+    vec3(36.0, 28.0, 96.0) / 255.0,
+    vec3(8.0, 56.0, 72.0) / 255.0,
+    vec3(62.0, 20.0, 88.0) / 255.0,
     s
   );
   vec3 darkSilk = palette3(
-    vec3(54.0, 92.0, 152.0) / 255.0,
-    vec3(24.0, 122.0, 138.0) / 255.0,
-    vec3(96.0, 66.0, 152.0) / 255.0,
+    vec3(76.0, 108.0, 212.0) / 255.0,
+    vec3(24.0, 162.0, 174.0) / 255.0,
+    vec3(148.0, 72.0, 206.0) / 255.0,
+    s
+  );
+  vec3 darkAccent = palette3(
+    vec3(212.0, 84.0, 174.0) / 255.0,
+    vec3(92.0, 224.0, 168.0) / 255.0,
+    vec3(72.0, 198.0, 236.0) / 255.0,
     s
   );
   vec3 darkCaustic = palette3(
-    vec3(84.0, 176.0, 212.0) / 255.0,
-    vec3(78.0, 194.0, 176.0) / 255.0,
-    vec3(156.0, 112.0, 210.0) / 255.0,
+    vec3(92.0, 212.0, 246.0) / 255.0,
+    vec3(114.0, 238.0, 196.0) / 255.0,
+    vec3(236.0, 126.0, 204.0) / 255.0,
     s
   );
 
-  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.44 * calmMask);
-  darkCol += darkSilk * emergedRibbon * 0.28 * calmMask;
-  darkCol += darkCaustic * (emergedCaustic * 0.24 * calmMask + cursorSheen * 0.04);
-  darkCol += darkCaustic * ignitionSpark * 0.22 * (0.55 + 0.45 * calmMask);
+  float hueWave = 0.5 + 0.5 * sin(alongAxis * 1.9 + n2 * 2.2 - t * 0.25);
+  vec3 richSilk = mix(darkSilk, darkAccent, hueWave * 0.48);
+  vec3 chromaSplit = vec3(ribbonR - ribbon1, 0.0, ribbonB - ribbon1) * ribbonStage;
 
-  darkCol += darkCaustic * activeRip * 0.11;
-  darkCol += vec3(rippleChroma * 0.025, 0.0, -rippleChroma * 0.035) * ribbonStage;
+  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.48 * calmMask);
+  darkCol += richSilk * emergedRibbon * 0.32 * calmMask;
+  darkCol += darkCaustic * (emergedCaustic * 0.26 * calmMask + cursorSheen * 0.045);
+  darkCol += darkCaustic * ignitionSpark * 0.24 * (0.55 + 0.45 * calmMask);
+  darkCol += darkCaustic * activeRip * 0.12;
 
-  // ---- LIGHT MODE PALETTE (anchored to #f9fafb / gray-50) ----
+  // Prismatic edge dispersion + tactile film grain
+  darkCol +=
+    vec3(chromaSplit.r * 0.24, (chromaSplit.r - chromaSplit.b) * 0.06, -chromaSplit.b * 0.28) *
+    calmMask;
+  float filmGrain = (bnScalar - 0.5) * (0.055 + 0.06 * emergedRibbon * calmMask);
+  darkCol += vec3(filmGrain * 1.05, filmGrain * 0.96, filmGrain * 1.12) * smoothstep(0.0, 0.3, rSmooth);
+  darkCol += vec3(rippleChroma * 0.03, 0.0, -rippleChroma * 0.04) * ribbonStage;
+
+  // ---- PRISMATIC LIGHT MODE PALETTE (anchored to #f9fafb / gray-50) ----
   vec3 lightBase = vec3(249.0, 250.0, 251.0) / 255.0;
   vec3 lightVeil = palette3(
-    vec3(222.0, 206.0, 200.0) / 255.0,
-    vec3(198.0, 216.0, 220.0) / 255.0,
-    vec3(214.0, 202.0, 220.0) / 255.0,
+    vec3(212.0, 198.0, 232.0) / 255.0,
+    vec3(186.0, 222.0, 224.0) / 255.0,
+    vec3(230.0, 196.0, 218.0) / 255.0,
     s
   );
   vec3 lightSilk = palette3(
-    vec3(182.0, 152.0, 146.0) / 255.0,
-    vec3(138.0, 172.0, 180.0) / 255.0,
-    vec3(166.0, 146.0, 182.0) / 255.0,
+    vec3(134.0, 146.0, 214.0) / 255.0,
+    vec3(84.0, 174.0, 180.0) / 255.0,
+    vec3(182.0, 118.0, 196.0) / 255.0,
     s
   );
+  vec3 lightAccent = palette3(
+    vec3(216.0, 132.0, 152.0) / 255.0,
+    vec3(114.0, 192.0, 158.0) / 255.0,
+    vec3(108.0, 176.0, 218.0) / 255.0,
+    s
+  );
+  vec3 richLightSilk = mix(lightSilk, lightAccent, hueWave * 0.5);
 
-  vec3 lightCol = mix(lightBase, lightVeil, emergedVeil * 0.42 * calmMask);
+  vec3 lightCol = mix(lightBase, lightVeil, emergedVeil * 0.44 * calmMask);
   lightCol = mix(
     lightCol,
-    lightSilk,
-    clamp((emergedRibbon * 0.24 + emergedCaustic * 0.18) * calmMask + ignitionSpark * 0.16, 0.0, 0.45)
+    richLightSilk,
+    clamp((emergedRibbon * 0.28 + emergedCaustic * 0.20) * calmMask + ignitionSpark * 0.18, 0.0, 0.46)
   );
   lightCol = mix(
     lightCol,
-    lightSilk,
-    clamp(cursorSheen * 0.035 + activeRip * 0.09, 0.0, 0.22)
+    richLightSilk,
+    clamp(cursorSheen * 0.04 + activeRip * 0.10, 0.0, 0.24)
   );
+  lightCol += (bnTex - 0.5) * 0.034 * smoothstep(0.0, 0.3, rSmooth);
 
   vec3 color = mix(lightCol, darkCol, uDark);
-
-  // True-pixel blue-noise dithering (fades in smoothly with emergence so frame 0 is pure base)
-  vec2 noiseUv = fract(gl_FragCoord.xy / 1024.0);
-  vec3 bn = texture2D(uBlueNoise, noiseUv).rgb - 0.5;
-  color += bn * mix(0.016, 0.024, uDark) * smoothstep(0.0, 0.35, rSmooth);
 
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
