@@ -10,6 +10,11 @@
   let activeWave: BlockWave | null = null
   let activeCanvas: HTMLCanvasElement | null = null
 
+  function signalBgReady() {
+    ;(window as Window & { __portfolioBgReady?: boolean }).__portfolioBgReady = true
+    window.dispatchEvent(new CustomEvent("portfolio:bg-ready"))
+  }
+
   function mountWave() {
     const canvas = document.getElementById("three") as HTMLCanvasElement | null
     if (!canvas) {
@@ -22,6 +27,7 @@
     }
 
     if (activeCanvas === canvas && activeWave && !activeWave.disposed) {
+      signalBgReady()
       return
     }
 
@@ -36,10 +42,8 @@
     activeWave = new BlockWave(canvas, { reducedMotion })
     activeWave.animate()
 
-    canvas.classList.add("fade-in")
-    window.setTimeout(() => {
-      canvas.classList.remove("fade-in")
-    }, 1000)
+    // Signal the page reveal as soon as WebGL is mounted and drawing
+    requestAnimationFrame(signalBgReady)
   }
 
   document.addEventListener("astro:page-load", mountWave)
@@ -51,19 +55,3 @@
     }
   })
 </script>
-
-<style lang="scss">
-  .fade-in {
-    opacity: 0;
-    animation: fade-in 0.9s ease-out forwards;
-  }
-
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-</style>

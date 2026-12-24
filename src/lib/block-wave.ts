@@ -4,66 +4,57 @@ import { getDarkMode, darkModeEvent } from "./dark"
 // @ts-ignore
 import fullscreenVert from "../shaders/fullscreen.vert.glsl"
 // @ts-ignore
-import waveSimFrag from "../shaders/wave-sim.frag.glsl"
-// @ts-ignore
 import fieldFrag from "../shaders/field.frag.glsl"
 
-const COLOUR_CHANGE_SPEED = 0.045
-const SIM_STEP_INTERVAL = 1 / 60
-const AMBIENT_PULSE_INTERVAL = 4.2
+const MAX_RIPPLES = 6
+const RIPPLE_LIFETIME = 3.4
+const REVEAL_DURATION = 1.15
 
 export default class BlockWave {
   canvas: HTMLCanvasElement
   renderer: THREE.WebGLRenderer
   camera: THREE.OrthographicCamera
   quadGeo: THREE.PlaneGeometry
-
-  simScene: THREE.Scene
-  simMaterial: THREE.ShaderMaterial
-  simTargets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
-  simReadIndex = 0
-  simWidth = 256
-  simHeight = 144
-
-  displayScene: THREE.Scene
-  displayMaterial: THREE.ShaderMaterial
+  scene: THREE.Scene
+  material: THREE.ShaderMaterial
   blueNoiseTex: THREE.Texture
 
   darkValue = 1.0
   darkMode = true
-  time = Math.random() * 60
+  time = Math.random() * 40
+  revealProgress = 0.0
 
   colourSliderTarget = 0.0
   colourSliderValue = 0.0
 
-  // Interactive pointer & ripple state
-  mouse = new THREE.Vector2(-10, -10)
-  prevMouse = new THREE.Vector2(-10, -10)
-  smoothMouse = new THREE.Vector2(0.55, 0.45)
-  pendingMouseStrength = 0
+  // Smooth pointer wake
+  mouse = new THREE.Vector2(0.65, 0.45)
+  smoothMouse = new THREE.Vector2(0.65, 0.45)
+  mouseVel = new THREE.Vector2(0, 0)
   cursorActive = 0
   cursorTargetActive = 0
   hasPointer = false
 
-  // Click / ambient pulse state
-  pendingPulsePos = new THREE.Vector2(0.5, 0.5)
-  pendingPulseStrength = 0
-  pendingPulseRadius = 0.04
-  chromaticBoost = 0
-  ambientTimer = 1.2
+  // Ring buffer of analytical ripples: (x, y, age, strength)
+  ripples: THREE.Vector4[] = Array.from(
+    { length: MAX_RIPPLES },
+    () => new THREE.Vector4(0.5, 0.5, 99, 0),
+  )
+  nextRippleIndex = 0
 
-  // Scroll physics state
+  // Scroll physics
   lastScrollY = 0
   scrollOffset = 0
   scrollVel = 0
-  pendingScrollShift = 0
 
   // Loop & lifecycle
   rafId: number | null = null
   lastFrameTime = 0
-  simAccumulator = 0
   disposed = false
   reducedMotion = false
+  isCoarsePointer = false
+  lastWidth = 0
+  lastHeight = 0
 
   private boundResize: () => void
   private boundDarkMode: () => void
@@ -76,6 +67,8 @@ export default class BlockWave {
   constructor(canvas: HTMLCanvasElement, options?: { reducedMotion?: boolean }) {
     this.canvas = canvas
     this.reducedMotion = options?.reducedMotion ?? false
+    this.isCoarsePointer = window.matchMedia("(pointer: coarse)").matches
+    this.revealProgress = this.reducedMotion ? 1.0 : 0.0
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     this.quadGeo = new THREE.PlaneGeometry(2, 2)
@@ -84,35 +77,11 @@ export default class BlockWave {
       canvas,
       antialias: false,
       alpha: false,
-      powerPreference: "high-performance",
+      depth: false,
+      stencil: false,
+      powerPreference: this.isCoarsePointer ? "default" : "high-performance",
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false)
-
-    this.computeSimDimensions()
-    this.simTargets = [this.createSimTarget(), this.createSimTarget()]
-
-    this.simMaterial = new THREE.ShaderMaterial({
-      vertexShader: fullscreenVert,
-      fragmentShader: waveSimFrag,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        uState: { value: this.simTargets[0].texture },
-        uTexel: { value: new THREE.Vector2(1 / this.simWidth, 1 / this.simHeight) },
-        uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
-        uInit: { value: 1.0 },
-        uMouse: { value: new THREE.Vector2(-10, -10) },
-        uPrevMouse: { value: new THREE.Vector2(-10, -10) },
-        uMouseStrength: { value: 0.0 },
-        uPulsePos: { value: new THREE.Vector2(0.5, 0.5) },
-        uPulseStrength: { value: 0.0 },
-        uPulseRadius: { value: 0.04 },
-        uScrollShift: { value: 0.0 },
-      },
-    })
-    this.simScene = new THREE.Scene()
-    this.simScene.add(new THREE.Mesh(this.quadGeo, this.simMaterial))
+    this.applySize()
 
     const loader = new THREE.TextureLoader()
     this.blueNoiseTex = loader.load("/textures/blue-noise.webp", () => {
@@ -129,36 +98,40 @@ export default class BlockWave {
     this.darkValue = this.darkMode ? 1.0 : 0.0
 
     const dpr = this.renderer.getPixelRatio()
-    this.displayMaterial = new THREE.ShaderMaterial({
+    this.material = new THREE.ShaderMaterial({
       vertexShader: fullscreenVert,
       fragmentShader: fieldFrag,
       depthTest: false,
       depthWrite: false,
       uniforms: {
-        uWaveTex: { value: this.simTargets[0].texture },
         uBlueNoise: { value: this.blueNoiseTex },
         uResolution: {
           value: new THREE.Vector2(window.innerWidth * dpr, window.innerHeight * dpr),
         },
-        uSimSize: { value: new THREE.Vector2(this.simWidth, this.simHeight) },
         uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
         uTime: { value: this.time },
         uDark: { value: this.darkValue },
         uColourSlider: { value: this.colourSliderValue },
+        uReveal: { value: this.revealProgress },
         uScrollOffset: { value: 0.0 },
         uScrollVel: { value: 0.0 },
         uSmoothMouse: { value: this.smoothMouse.clone() },
+        uMouseVel: { value: this.mouseVel.clone() },
         uCursorActive: { value: 0.0 },
-        uChromaticBoost: { value: 0.0 },
+        uRipples: { value: this.ripples },
       },
     })
-    this.displayScene = new THREE.Scene()
-    this.displayScene.add(new THREE.Mesh(this.quadGeo, this.displayMaterial))
 
-    this.clearSimTargets()
+    this.scene = new THREE.Scene()
+    this.scene.add(new THREE.Mesh(this.quadGeo, this.material))
 
     this.lastScrollY = window.scrollY
     this.syncScrollProgress()
+
+    if (!this.reducedMotion) {
+      // Gentle opening wave bloom on mount
+      this.spawnRipple(0.72, 0.56, 0.55)
+    }
 
     this.boundResize = this.onResize.bind(this)
     this.boundDarkMode = this.setDarkMode.bind(this)
@@ -180,43 +153,29 @@ export default class BlockWave {
     }
   }
 
-  private computeSimDimensions() {
-    const aspect = window.innerWidth / Math.max(window.innerHeight, 1)
-    if (aspect >= 1) {
-      this.simWidth = 256
-      this.simHeight = Math.max(112, Math.min(256, Math.round(256 / aspect)))
-    } else {
-      this.simHeight = 256
-      this.simWidth = Math.max(112, Math.min(256, Math.round(256 * aspect)))
-    }
+  private getTargetDpr() {
+    const rawDpr = window.devicePixelRatio || 1
+    // Smooth caustic sheets + blue-noise dithering look crisp at 1x on high-DPI phones
+    // while avoiding 4x-9x pixel fill rate overhead on mobile GPUs
+    return this.isCoarsePointer ? Math.min(rawDpr, 1.0) : Math.min(rawDpr, 1.5)
   }
 
-  private createSimTarget() {
-    return new THREE.WebGLRenderTarget(this.simWidth, this.simHeight, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      format: THREE.RGBAFormat,
-      type: THREE.UnsignedByteType,
-      depthBuffer: false,
-      stencilBuffer: false,
-    })
+  private applySize() {
+    const width = window.innerWidth
+    const height = Math.max(window.innerHeight, 1)
+    this.lastWidth = width
+    this.lastHeight = height
+    this.renderer.setPixelRatio(this.getTargetDpr())
+    this.renderer.setSize(width, height, false)
   }
 
-  private clearSimTargets() {
-    this.simMaterial.uniforms.uInit.value = 1.0
-    for (const target of this.simTargets) {
-      this.renderer.setRenderTarget(target)
-      this.renderer.render(this.simScene, this.camera)
-    }
-    this.renderer.setRenderTarget(null)
-    this.simMaterial.uniforms.uInit.value = 0.0
+  private spawnRipple(nx: number, ny: number, strength: number) {
+    this.ripples[this.nextRippleIndex].set(nx, ny, 0.0, strength)
+    this.nextRippleIndex = (this.nextRippleIndex + 1) % MAX_RIPPLES
   }
 
   private syncScrollProgress() {
-    const maxScroll = Math.max(
-      document.documentElement.scrollHeight - window.innerHeight,
-      1,
-    )
+    const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1)
     this.setColourTarget(window.scrollY / maxScroll)
   }
 
@@ -226,29 +185,24 @@ export default class BlockWave {
     this.lastScrollY = y
 
     const normDy = dy / Math.max(window.innerHeight, 1)
-    this.scrollVel = THREE.MathUtils.clamp(this.scrollVel + normDy * 5.0, -2.5, 2.5)
-    this.pendingScrollShift = THREE.MathUtils.clamp(
-      this.pendingScrollShift - normDy * 0.45,
-      -0.12,
-      0.12,
-    )
+    this.scrollVel = THREE.MathUtils.clamp(this.scrollVel + normDy * 3.8, -2.0, 2.0)
     this.syncScrollProgress()
   }
 
   private onPointerMove(e: PointerEvent) {
+    if (e.pointerType === "touch") return
     const nx = e.clientX / Math.max(window.innerWidth, 1)
     const ny = 1.0 - e.clientY / Math.max(window.innerHeight, 1)
 
     if (!this.hasPointer) {
       this.mouse.set(nx, ny)
-      this.prevMouse.set(nx, ny)
       this.smoothMouse.set(nx, ny)
       this.hasPointer = true
     } else {
       const dx = (nx - this.mouse.x) * (window.innerWidth / Math.max(window.innerHeight, 1))
       const dy = ny - this.mouse.y
-      const speed = Math.hypot(dx, dy)
-      this.pendingMouseStrength = Math.min(0.42, this.pendingMouseStrength + speed * 4.4)
+      this.mouseVel.x = THREE.MathUtils.clamp(this.mouseVel.x + dx * 2.4, -1.2, 1.2)
+      this.mouseVel.y = THREE.MathUtils.clamp(this.mouseVel.y + dy * 2.4, -1.2, 1.2)
       this.mouse.set(nx, ny)
     }
     this.cursorTargetActive = 1.0
@@ -257,14 +211,12 @@ export default class BlockWave {
   private onPointerDown(e: PointerEvent) {
     const nx = e.clientX / Math.max(window.innerWidth, 1)
     const ny = 1.0 - e.clientY / Math.max(window.innerHeight, 1)
-    this.pendingPulsePos.set(nx, ny)
-    this.pendingPulseStrength = 0.88
-    this.pendingPulseRadius = 0.045
-    this.chromaticBoost = 1.0
+    this.spawnRipple(nx, ny, 0.9)
     this.mouse.set(nx, ny)
-    this.prevMouse.set(nx, ny)
     this.hasPointer = true
-    this.cursorTargetActive = 1.0
+    if (e.pointerType !== "touch") {
+      this.cursorTargetActive = 1.0
+    }
   }
 
   private onPointerLeave() {
@@ -280,28 +232,22 @@ export default class BlockWave {
   onResize() {
     const width = window.innerWidth
     const height = Math.max(window.innerHeight, 1)
-    const aspect = width / height
+    this.isCoarsePointer = window.matchMedia("(pointer: coarse)").matches
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
-    this.renderer.setSize(width, height, false)
+    // Ignore mobile browser chrome show/hide height jitters during scroll to prevent WebGL stutter
+    if (
+      this.isCoarsePointer &&
+      width === this.lastWidth &&
+      Math.abs(height - this.lastHeight) < 160
+    ) {
+      return
+    }
+
+    this.applySize()
 
     const dpr = this.renderer.getPixelRatio()
-    this.displayMaterial.uniforms.uResolution.value.set(width * dpr, height * dpr)
-    this.displayMaterial.uniforms.uAspect.value = aspect
-    this.simMaterial.uniforms.uAspect.value = aspect
-
-    const prevW = this.simWidth
-    const prevH = this.simHeight
-    this.computeSimDimensions()
-    if (this.simWidth !== prevW || this.simHeight !== prevH) {
-      this.simTargets[0].dispose()
-      this.simTargets[1].dispose()
-      this.simTargets = [this.createSimTarget(), this.createSimTarget()]
-      this.simReadIndex = 0
-      this.simMaterial.uniforms.uTexel.value.set(1 / this.simWidth, 1 / this.simHeight)
-      this.displayMaterial.uniforms.uSimSize.value.set(this.simWidth, this.simHeight)
-      this.clearSimTargets()
-    }
+    this.material.uniforms.uResolution.value.set(width * dpr, height * dpr)
+    this.material.uniforms.uAspect.value = width / height
 
     this.syncScrollProgress()
     if (this.reducedMotion) {
@@ -309,57 +255,26 @@ export default class BlockWave {
     }
   }
 
-  private stepSimulation() {
-    const readTarget = this.simTargets[this.simReadIndex]
-    const writeIndex = 1 - this.simReadIndex
-    const writeTarget = this.simTargets[writeIndex]
-
-    const u = this.simMaterial.uniforms
-    u.uState.value = readTarget.texture
-    u.uMouse.value.copy(this.mouse)
-    u.uPrevMouse.value.copy(this.prevMouse)
-    u.uMouseStrength.value = this.pendingMouseStrength
-    u.uPulsePos.value.copy(this.pendingPulsePos)
-    u.uPulseStrength.value = this.pendingPulseStrength
-    u.uPulseRadius.value = this.pendingPulseRadius
-    u.uScrollShift.value = this.pendingScrollShift
-
-    this.renderer.setRenderTarget(writeTarget)
-    this.renderer.render(this.simScene, this.camera)
-    this.renderer.setRenderTarget(null)
-
-    this.simReadIndex = writeIndex
-    this.prevMouse.copy(this.mouse)
-    this.pendingMouseStrength = 0
-    this.pendingPulseStrength = 0
-    this.pendingScrollShift = 0
-  }
-
   private renderFrame() {
-    const u = this.displayMaterial.uniforms
-    u.uWaveTex.value = this.simTargets[this.simReadIndex].texture
+    const u = this.material.uniforms
     u.uTime.value = this.time
     u.uDark.value = this.darkValue
     u.uColourSlider.value = this.colourSliderValue
+    u.uReveal.value = this.revealProgress
     u.uScrollOffset.value = this.scrollOffset
     u.uScrollVel.value = this.scrollVel
     u.uSmoothMouse.value.copy(this.smoothMouse)
+    u.uMouseVel.value.copy(this.mouseVel)
     u.uCursorActive.value = this.cursorActive
-    u.uChromaticBoost.value = this.chromaticBoost
 
-    this.renderer.setRenderTarget(null)
-    this.renderer.render(this.displayScene, this.camera)
-  }
-
-  renderStatic() {
-    this.renderFrame()
+    this.renderer.render(this.scene, this.camera)
   }
 
   animate() {
     if (this.disposed) return
 
     if (this.reducedMotion) {
-      this.renderStatic()
+      this.renderFrame()
       return
     }
 
@@ -376,46 +291,42 @@ export default class BlockWave {
       const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05)
       this.lastFrameTime = now
 
+      // Smooth cubic-out opening reveal right in the shader
+      if (this.revealProgress < 1.0) {
+        this.revealProgress = Math.min(1.0, this.revealProgress + dt / REVEAL_DURATION)
+      }
+
       // Smooth dark/light transition
       const darkTarget = this.darkMode ? 1.0 : 0.0
-      this.darkValue += (darkTarget - this.darkValue) * Math.min(1, dt * 4.5)
+      this.darkValue += (darkTarget - this.darkValue) * Math.min(1, dt * 5.0)
 
-      // Smooth scroll colour progression
+      // Smooth scroll colour progression & parallax
       const diff = this.colourSliderTarget - this.colourSliderValue
-      this.colourSliderValue += diff * Math.min(1, dt * (COLOUR_CHANGE_SPEED * 60))
+      this.colourSliderValue += diff * Math.min(1, dt * 3.0)
 
-      // Smooth scroll parallax & momentum decay
       const scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
       this.scrollOffset += (scrollNorm - this.scrollOffset) * Math.min(1, dt * 6.0)
-      this.scrollVel *= Math.exp(-dt * 5.5)
+      this.scrollVel *= Math.exp(-dt * 5.0)
 
-      // Smooth pointer lighting & chromatic decay
+      // Smooth pointer inertia
       if (this.hasPointer) {
-        this.smoothMouse.lerp(this.mouse, Math.min(1, dt * 7.5))
+        this.smoothMouse.lerp(this.mouse, Math.min(1, dt * 7.0))
       }
+      this.mouseVel.multiplyScalar(Math.exp(-dt * 4.2))
       this.cursorActive += (this.cursorTargetActive - this.cursorActive) * Math.min(1, dt * 4.0)
-      this.chromaticBoost *= Math.exp(-dt * 3.2)
 
-      // Subtle ambient seismic drop on open canvas space so the field stays alive even idle
-      this.ambientTimer -= dt
-      if (this.ambientTimer <= 0) {
-        this.ambientTimer = AMBIENT_PULSE_INTERVAL + Math.random() * 2.4
-        if (this.pendingPulseStrength === 0) {
-          this.pendingPulsePos.set(0.55 + Math.random() * 0.36, 0.18 + Math.random() * 0.64)
-          this.pendingPulseStrength = 0.32
-          this.pendingPulseRadius = 0.036
+      // Advance analytical ripples
+      for (let i = 0; i < MAX_RIPPLES; i++) {
+        const rip = this.ripples[i]
+        if (rip.w > 0) {
+          rip.z += dt
+          if (rip.z > RIPPLE_LIFETIME) {
+            rip.w = 0
+          }
         }
       }
 
-      this.time += dt * 0.65
-
-      // Fixed-timestep wave simulation for frame-rate independent ripple physics
-      this.simAccumulator = Math.min(this.simAccumulator + dt, SIM_STEP_INTERVAL * 3)
-      while (this.simAccumulator >= SIM_STEP_INTERVAL) {
-        this.stepSimulation()
-        this.simAccumulator -= SIM_STEP_INTERVAL
-      }
-
+      this.time += dt * 0.55
       this.renderFrame()
     }
 
@@ -451,10 +362,7 @@ export default class BlockWave {
     window.removeEventListener("pointerdown", this.boundPointerDown)
     document.removeEventListener("pointerleave", this.boundPointerLeave)
 
-    this.simTargets[0].dispose()
-    this.simTargets[1].dispose()
-    this.simMaterial.dispose()
-    this.displayMaterial.dispose()
+    this.material.dispose()
     this.quadGeo.dispose()
     this.blueNoiseTex.dispose()
     this.renderer.dispose()
