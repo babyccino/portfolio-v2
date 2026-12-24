@@ -151,13 +151,19 @@ void main() {
   float f3 = sin(alongAxis * 2.1 + curvedAxis * 1.1 + n1 * 1.4 - n2 * 1.1 + t * 0.16);
 
   // Prismatic RGB channel dispersion along ribbon folds
-  float dispAmt = 0.22;
-  float ribbonR = pow(clamp(1.0 - abs(sin(phase1 + dispAmt)), 0.0, 1.0), foldSharp1);
-  float ribbonB = pow(clamp(1.0 - abs(sin(phase1 - dispAmt)), 0.0, 1.0), foldSharp1);
+  float dispAmt = 0.18;
+  float ribbonR = pow(clamp(1.0 - abs(sin(phase1 + dispAmt)), 0.0, 1.0), foldSharp1 + 1.6);
+  float ribbonB = pow(clamp(1.0 - abs(sin(phase1 - dispAmt)), 0.0, 1.0), foldSharp1 + 1.6);
 
   float ribbon1 = pow(clamp(1.0 - abs(f1), 0.0, 1.0), foldSharp1);
   float ribbon2 = pow(clamp(1.0 - abs(f2), 0.0, 1.0), foldSharp2);
   float ribbon = ribbon1 * 0.78 + ribbon2 * 0.54;
+
+  // Sleeker, tighter line definition for dark mode (mirrors light mode's subtle line-forward restraint)
+  float darkLine1 = pow(clamp(1.0 - abs(f1), 0.0, 1.0), foldSharp1 + 1.6);
+  float darkLine2 = pow(clamp(1.0 - abs(f2), 0.0, 1.0), foldSharp2 + 1.8);
+  float darkLine = darkLine1 * 0.80 + darkLine2 * 0.56;
+
   float caustic = pow(clamp(1.0 - abs(f1 + f2 * 0.65) * 0.62, 0.0, 1.0), 6.5);
   float veil = smoothstep(-0.35, 0.95, 0.45 + 0.30 * f1 + 0.22 * f2 + 0.20 * f3);
 
@@ -174,6 +180,8 @@ void main() {
   float emergedCaustic = pow(max(caustic, 0.0), mix(1.9, 1.0, causticStage)) * causticStage;
   float emergedRibbon =
     mix(smoothstep(0.32, 0.95, ribbon) * ribbon, ribbon, ribbonStage) * ribbonStage;
+  float emergedDarkLine =
+    mix(smoothstep(0.28, 0.92, darkLine) * darkLine, darkLine, ribbonStage) * ribbonStage;
   float emergedVeil = veil * veilStage;
 
   float ignitionBand = sin(localReveal * 3.14159265) * (1.0 - rSmooth * rSmooth);
@@ -183,7 +191,6 @@ void main() {
   vec2 grainJitter = vec2(floor(t * 6.0) * 0.173, floor(t * 5.0) * 0.291);
   vec2 noiseUv = fract(gl_FragCoord.xy / 1024.0 + grainJitter * 0.45);
   vec3 bnTex = texture2D(uBlueNoise, noiseUv).rgb;
-  float bnScalar = bnTex.g;
 
   // Stronger quiet zone around the text column so body copy stays effortless to read,
   // while preserving rich prismatic colour & grain along the outer flanks and edges
@@ -226,21 +233,31 @@ void main() {
 
   float hueWave = 0.5 + 0.5 * sin(alongAxis * 1.9 + n2 * 2.2 - t * 0.25);
   vec3 richSilk = mix(darkSilk, darkAccent, hueWave * 0.48);
-  vec3 chromaSplit = vec3(ribbonR - ribbon1, 0.0, ribbonB - ribbon1) * ribbonStage;
+  vec3 chromaSplit = vec3(ribbonR - darkLine1, 0.0, ribbonB - darkLine1) * ribbonStage;
 
-  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.44 * calmMask);
-  darkCol += richSilk * emergedRibbon * 0.30 * calmMask;
-  darkCol += darkCaustic * (emergedCaustic * 0.22 * calmMask + cursorSheen * 0.04);
-  darkCol += darkCaustic * ignitionSpark * 0.24 * (0.45 + 0.55 * calmMask);
-  darkCol += darkCaustic * activeRip * 0.11;
+  // Dark mode mirrors light mode's subtle, line-forward editorial blending over deep #030712
+  vec3 darkCol = mix(darkBase, darkVeil, emergedVeil * 0.18 * calmMask);
+  darkCol = mix(
+    darkCol,
+    richSilk,
+    clamp(
+      (emergedDarkLine * 0.36 + emergedCaustic * 0.14) * calmMask + ignitionSpark * 0.15,
+      0.0,
+      0.48
+    )
+  );
+  darkCol = mix(
+    darkCol,
+    darkCaustic,
+    clamp(emergedCaustic * 0.14 * calmMask + cursorSheen * 0.035 + activeRip * 0.09, 0.0, 0.24)
+  );
 
-  // Prismatic edge dispersion + tactile film grain (calmer over text, richer on coloured margins)
+  // Delicate prismatic edge rim + refined blue-noise grain matching light mode's restraint
   darkCol +=
-    vec3(chromaSplit.r * 0.22, (chromaSplit.r - chromaSplit.b) * 0.05, -chromaSplit.b * 0.26) *
+    vec3(chromaSplit.r * 0.09, (chromaSplit.r - chromaSplit.b) * 0.02, -chromaSplit.b * 0.11) *
     calmMask;
-  float filmGrain = (bnScalar - 0.5) * (0.046 * grainQuiet + 0.055 * emergedRibbon * calmMask);
-  darkCol += vec3(filmGrain * 1.05, filmGrain * 0.96, filmGrain * 1.12) * smoothstep(0.0, 0.3, rSmooth);
-  darkCol += vec3(rippleChroma * 0.025, 0.0, -rippleChroma * 0.035) * ribbonStage;
+  darkCol += (bnTex - 0.5) * (0.026 * grainQuiet + 0.012) * smoothstep(0.0, 0.3, rSmooth);
+  darkCol += vec3(rippleChroma * 0.02, 0.0, -rippleChroma * 0.025) * ribbonStage;
 
   // ---- PRISMATIC LIGHT MODE PALETTE (anchored to #f9fafb / gray-50) ----
   vec3 lightBase = vec3(249.0, 250.0, 251.0) / 255.0;
