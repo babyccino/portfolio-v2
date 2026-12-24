@@ -22,10 +22,6 @@ const { title } = Astro.props
     }
   </script>
 
-  <div id="page-loader" class="page-loader" aria-hidden="true">
-    <div class="page-loader-line"></div>
-  </div>
-
   <a class="skip-main" href="#main" tabindex="0">Skip to main content</a>
   <div class="relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row">
     <header
@@ -37,13 +33,13 @@ const { title } = Astro.props
     >
       <div
         class="reveal-item relative cursor-default text-5xl font-light dark:text-gray-200"
-        style="--reveal-delay: 40ms"
+        style="--reveal-delay: 420ms"
       >
         Gus Ryan
       </div>
       <h2
         class="reveal-item mt-4 cursor-default text-2xl font-light dark:text-gray-100"
-        style="--reveal-delay: 110ms"
+        style="--reveal-delay: 520ms"
       >
         Web Developer
       </h2>
@@ -52,7 +48,7 @@ const { title } = Astro.props
       >
         <ul
           class="reveal-item space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-200"
-          style="--reveal-delay: 180ms"
+          style="--reveal-delay: 620ms"
         >
           <li class="writing-vertical">
             <Link content="About" href="/#about" />
@@ -68,7 +64,7 @@ const { title } = Astro.props
           </li>
         </ul>
       </nav>
-      <div class="reveal-item" style="--reveal-delay: 240ms">
+      <div class="reveal-item" style="--reveal-delay: 720ms">
         <SocialLinks />
       </div>
     </header>
@@ -79,7 +75,7 @@ const { title } = Astro.props
       <div
         id="main-container"
         class="reveal-item overflow-visible"
-        style="--reveal-delay: 220ms"
+        style="--reveal-delay: 640ms"
       >
         <slot />
       </div>
@@ -88,7 +84,7 @@ const { title } = Astro.props
   <div
     id="dark-mode-container"
     class="reveal-item fixed right-[5vh] top-[5vh] z-10"
-    style="--reveal-delay: 280ms"
+    style="--reveal-delay: 740ms"
   >
     <div transition:persist transition:animate="fade" transition:name="dark-mode-toggle">
       <DarkMode />
@@ -106,8 +102,6 @@ const { title } = Astro.props
 </BaseLayout>
 
 <script>
-  import { glitchElement } from "../lib/glitch"
-
   declare global {
     interface Window {
       __portfolioRevealed?: boolean
@@ -129,7 +123,6 @@ const { title } = Astro.props
   let activeObserver: IntersectionObserver | null = null
   let revealFallbackTimer: number | null = null
   let revealScheduled = false
-  const mountTime = performance.now()
 
   function triggerReveal() {
     if (revealScheduled) return
@@ -141,11 +134,8 @@ const { title } = Astro.props
     }
 
     const root = document.documentElement
-    const elapsed = performance.now() - mountTime
-    // Brief minimum hold so the browser paints the initial hidden state and hairline sweeps smoothly
-    const remaining = Math.max(0, 180 - elapsed)
-
-    window.setTimeout(() => {
+    // Wait two frames so the initial hidden state is painted cleanly before transitioning in
+    requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (root.dataset.reveal === "loading") {
           root.dataset.reveal = "ready"
@@ -155,24 +145,12 @@ const { title } = Astro.props
             if (root.dataset.reveal === "ready") {
               delete root.dataset.reveal
             }
-          }, 1150)
+          }, 1900)
         } else {
           window.__portfolioRevealed = true
         }
-
-        const nav = document.getElementById("nav")
-        if (nav && !nav.dataset.glitched) {
-          nav.dataset.glitched = "true"
-          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            window.setTimeout(() => {
-              if (document.getElementById("nav")) {
-                glitchElement("nav")
-              }
-            }, 680)
-          }
-        }
       })
-    }, remaining)
+    })
   }
 
   function scrollToSection(section: Element, behavior: ScrollBehavior = "smooth") {
@@ -211,7 +189,7 @@ const { title } = Astro.props
           window.clearTimeout(revealFallbackTimer)
         }
         // Guarantee smooth reveal even if WebGL is unavailable or slow to boot
-        revealFallbackTimer = window.setTimeout(triggerReveal, 450)
+        revealFallbackTimer = window.setTimeout(triggerReveal, 350)
       }
     }
 
@@ -311,90 +289,21 @@ const { title } = Astro.props
     }
   }
 
-  /* Minimal luminous hairline loader while WebGL initializes */
-  .page-loader {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .page-loader-line {
-    width: min(140px, 34vw);
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(100, 116, 139, 0.7),
-      transparent
-    );
-    transform: scaleX(0.18);
-    transition:
-      transform 520ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 420ms ease-out;
-  }
-
-  :global(.dark) .page-loader-line {
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(125, 211, 252, 0.75),
-      transparent
-    );
-  }
-
-  :global(html[data-reveal="loading"]) .page-loader {
-    opacity: 1;
-  }
-
-  :global(html[data-reveal="loading"]) .page-loader-line {
-    animation: loader-pulse 1.1s ease-in-out infinite alternate;
-  }
-
-  :global(html[data-reveal="ready"]) .page-loader {
-    opacity: 0;
-  }
-
-  :global(html[data-reveal="ready"]) .page-loader-line {
-    transform: scaleX(3.2);
-    opacity: 0;
-  }
-
-  /* Staggered hardware-composited page reveal (transform + opacity only) */
+  /* Smooth hardware-composited two-stage reveal (background blooms first, then text glides in) */
   :global(html[data-reveal="loading"]) .reveal-item {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 10px, 0);
   }
 
   :global(html[data-reveal="ready"]) .reveal-item {
     opacity: 1;
     transform: translate3d(0, 0, 0);
     transition:
-      opacity 680ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
-      transform 760ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
-  }
-
-  @keyframes loader-pulse {
-    from {
-      transform: scaleX(0.25);
-      opacity: 0.45;
-    }
-    to {
-      transform: scaleX(1);
-      opacity: 1;
-    }
+      opacity 900ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+      transform 950ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .page-loader {
-      display: none;
-    }
-
     :global(html[data-reveal]) .reveal-item {
       opacity: 1;
       transform: none;

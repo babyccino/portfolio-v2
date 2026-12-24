@@ -7,8 +7,8 @@ import fullscreenVert from "../shaders/fullscreen.vert.glsl"
 import fieldFrag from "../shaders/field.frag.glsl"
 
 const MAX_RIPPLES = 6
-const RIPPLE_LIFETIME = 3.4
-const REVEAL_DURATION = 1.15
+const RIPPLE_LIFETIME = 3.2
+const REVEAL_DURATION = 1.65
 
 export default class BlockWave {
   canvas: HTMLCanvasElement
@@ -129,8 +129,8 @@ export default class BlockWave {
     this.syncScrollProgress()
 
     if (!this.reducedMotion) {
-      // Gentle opening wave bloom on mount
-      this.spawnRipple(0.72, 0.56, 0.55)
+      // Soft opening wave bloom on mount
+      this.spawnRipple(0.68, 0.54, 0.38)
     }
 
     this.boundResize = this.onResize.bind(this)
@@ -201,8 +201,8 @@ export default class BlockWave {
     } else {
       const dx = (nx - this.mouse.x) * (window.innerWidth / Math.max(window.innerHeight, 1))
       const dy = ny - this.mouse.y
-      this.mouseVel.x = THREE.MathUtils.clamp(this.mouseVel.x + dx * 2.4, -1.2, 1.2)
-      this.mouseVel.y = THREE.MathUtils.clamp(this.mouseVel.y + dy * 2.4, -1.2, 1.2)
+      this.mouseVel.x = THREE.MathUtils.clamp(this.mouseVel.x + dx * 1.4, -0.75, 0.75)
+      this.mouseVel.y = THREE.MathUtils.clamp(this.mouseVel.y + dy * 1.4, -0.75, 0.75)
       this.mouse.set(nx, ny)
     }
     this.cursorTargetActive = 1.0
@@ -211,7 +211,7 @@ export default class BlockWave {
   private onPointerDown(e: PointerEvent) {
     const nx = e.clientX / Math.max(window.innerWidth, 1)
     const ny = 1.0 - e.clientY / Math.max(window.innerHeight, 1)
-    this.spawnRipple(nx, ny, 0.9)
+    this.spawnRipple(nx, ny, 0.65)
     this.mouse.set(nx, ny)
     this.hasPointer = true
     if (e.pointerType !== "touch") {
@@ -300,9 +300,9 @@ export default class BlockWave {
       const darkTarget = this.darkMode ? 1.0 : 0.0
       this.darkValue += (darkTarget - this.darkValue) * Math.min(1, dt * 5.0)
 
-      // Smooth scroll colour progression & parallax
+      // Smooth scroll shape & colour morphing
       const diff = this.colourSliderTarget - this.colourSliderValue
-      this.colourSliderValue += diff * Math.min(1, dt * 3.0)
+      this.colourSliderValue += diff * Math.min(1, dt * 4.2)
 
       const scrollNorm = window.scrollY / Math.max(window.innerHeight, 1)
       this.scrollOffset += (scrollNorm - this.scrollOffset) * Math.min(1, dt * 6.0)
