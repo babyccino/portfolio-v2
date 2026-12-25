@@ -18,13 +18,15 @@ projects.sort((a, b) => {
   <ul class="group space-y-4 md:mt-20 md:mb-0">
     {
       projects.map(entry => (
-        <li class="relative cursor-default rounded-xl p-4 text-gray-800 transition duration-100 hover:bg-slate-400 hover:bg-opacity-15 hover:!opacity-100 group-hover:opacity-60 dark:text-gray-400">
+        <li class="relative cursor-default rounded-xl p-4 text-gray-800 transition duration-100 hover:bg-slate-400 hover:bg-opacity-15 hover:!opacity-100 group-hover:opacity-60 dark:text-gray-200">
           <div class="block align-baseline text-sm">
             <div class="space-x-2 transition duration-100">
-              <h3 class="inline text-base text-gray-900 dark:text-gray-200">{entry.data.title}</h3>
+              <h3 class="inline text-base font-medium text-gray-950 dark:text-white">
+                {entry.data.title}
+              </h3>
               {entry.data.links.map(link => (
                 <a
-                  class="inline text-gray-400 transition duration-100 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-500"
+                  class="inline text-gray-500 transition duration-100 hover:text-gray-950 dark:text-gray-400 dark:hover:text-white"
                   href={link.link}
                 >
                   <Icon class="-mt-1 inline size-5" name={link.icon} />
@@ -34,9 +36,9 @@ projects.sort((a, b) => {
             <div class="mt-1">
               <entry.content.Content />
             </div>
-            <ul class="mt-2 flex flex-row flex-wrap gap-2 text-xs text-gray-700 dark:text-gray-400">
+            <ul class="mt-2 flex flex-row flex-wrap gap-2 text-xs text-gray-800 dark:text-gray-200">
               {entry.data.technologies.map((tech: string) => (
-                <li class="inline-block rounded-full bg-slate-400 bg-opacity-15 px-2 py-1">
+                <li class="inline-block rounded-full bg-slate-900/10 px-2 py-1 dark:bg-slate-200/15">
                   {tech}
                 </li>
               ))}

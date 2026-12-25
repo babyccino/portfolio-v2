@@ -13,8 +13,19 @@ const { title } = Astro.props
 ---
 
 <BaseLayout title={title}>
+  <script is:inline>
+    if (
+      !window.__portfolioRevealed &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      document.documentElement.dataset.reveal = "loading"
+    }
+  </script>
+
   <a class="skip-main" href="#main" tabindex="0">Skip to main content</a>
-  <div class="relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row">
+  <div
+    class="reveal-fade relative flex min-h-screen w-full max-w-5xl flex-col justify-between md:flex-row"
+  >
     <header
       transition:name="nav"
       transition:persist
@@ -22,20 +33,27 @@ const { title } = Astro.props
       class="relative top-0 z-10 w-full p-8 pb-4 pl-12 pt-12 md:fixed md:top-1/2 md:w-80 md:-translate-y-1/2 md:pb-14 md:pt-0"
       id="nav"
     >
-      <div class="relative cursor-default text-5xl font-light dark:text-gray-200">Gus Ryan</div>
-      <h2 class="mt-4 cursor-default text-2xl font-light dark:text-gray-100">Web Developer</h2>
-      <nav
-        class="fixed left-6 top-1/2 z-10 -translate-y-1/2 pt-14 dark:text-gray-300 md:static md:mt-16 md:transform-none md:pt-0"
+      <div
+        id="hero-name"
+        class="hero-name relative inline-block cursor-default text-5xl font-medium tracking-tight text-gray-950 dark:text-gray-100"
       >
-        <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-200">
+        Gus Ryan
+      </div>
+      <h2 class="mt-4 cursor-default text-2xl font-light text-gray-800 dark:text-gray-200">
+        Web Developer
+      </h2>
+      <nav
+        class="fixed left-6 top-1/2 z-10 -translate-y-1/2 pt-14 dark:text-gray-200 md:static md:mt-16 md:transform-none md:pt-0"
+      >
+        <ul class="space-y-8 text-base font-light tracking-wide text-gray-900 dark:text-gray-100">
           <li class="writing-vertical">
-            <Link content="About" href="/about#about" />
+            <Link content="About" href="/#about" />
           </li>
           <li class="writing-vertical">
-            <Link content="Experience" href="/about#experience" />
+            <Link content="Experience" href="/#experience" />
           </li>
           <li class="writing-vertical">
-            <Link content="Projects" href="/about#projects" />
+            <Link content="Projects" href="/#projects" />
           </li>
           <li class="writing-vertical">
             <Link content="Resume" href="/resume" />
@@ -53,7 +71,7 @@ const { title } = Astro.props
       </div>
     </div>
   </div>
-  <div id="dark-mode-container" class="fixed right-[5vh] top-[5vh] z-10">
+  <div id="dark-mode-container" class="reveal-fade fixed right-[5vh] top-[5vh] z-10">
     <div transition:persist transition:animate="fade" transition:name="dark-mode-toggle">
       <DarkMode />
     </div>
@@ -70,7 +88,12 @@ const { title } = Astro.props
 </BaseLayout>
 
 <script>
-  import { glitchElement } from "../lib/glitch"
+  declare global {
+    interface Window {
+      __portfolioRevealed?: boolean
+      __portfolioBgReady?: boolean
+    }
+  }
 
   function isElementInViewport(element: Element) {
     const rect = element.getBoundingClientRect()
@@ -83,52 +106,50 @@ const { title } = Astro.props
     )
   }
 
-  const darkModeContainer = document.getElementById("dark-mode-container") as HTMLDivElement
-  darkModeContainer.className = "fixed right-[5vh] top-[5vh] z-10"
+  let activeObserver: IntersectionObserver | null = null
+  let revealFallbackTimer: number | null = null
+  let revealScheduled = false
 
-  setTimeout(() => glitchElement("nav"), 200)
-  const hashLinks = document.querySelectorAll('a[href^="/about#"]')
+  function triggerReveal() {
+    if (revealScheduled) return
+    revealScheduled = true
+
+    if (revealFallbackTimer !== null) {
+      window.clearTimeout(revealFallbackTimer)
+      revealFallbackTimer = null
+    }
+
+    const root = document.documentElement
+    // Wait two frames so the initial hidden state is painted cleanly before transitioning in
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (root.dataset.reveal === "loading") {
+          root.dataset.reveal = "ready"
+          window.__portfolioRevealed = true
+
+          window.setTimeout(() => {
+            if (root.dataset.reveal === "ready") {
+              delete root.dataset.reveal
+            }
+          }, 4300)
+        } else {
+          window.__portfolioRevealed = true
+        }
+      })
+    })
+  }
 
   function scrollToSection(section: Element, behavior: ScrollBehavior = "smooth") {
     const id = section.id
     const anchor = id === "experience" ? section.querySelector("li") ?? section : section
-    const top = id === "about"
-      ? 0
-      : anchor.getBoundingClientRect().top + window.scrollY - (window.innerHeight - anchor.clientHeight) / 2
+    const top =
+      id === "about"
+        ? 0
+        : anchor.getBoundingClientRect().top +
+          window.scrollY -
+          (window.innerHeight - anchor.clientHeight) / 2
 
     window.scrollTo({ top: Math.max(0, top), behavior })
-  }
-
-  hashLinks.forEach(link => {
-    link.addEventListener("click", event => {
-      const section = getSectionForLink(link)
-      if (!section) return
-
-      event.preventDefault()
-      history.pushState(null, "", link.getAttribute("href")!)
-      scrollToSection(section)
-    })
-  })
-
-  function alignCurrentHash() {
-    if (!window.location.pathname.startsWith("/about")) return
-    const section = document.getElementById(window.location.hash.slice(1))
-    if (section) scrollToSection(section, "auto")
-  }
-
-  document.addEventListener("astro:page-load", alignCurrentHash)
-
-  let beforeLastIntersection: Element | null = null
-  let lastIntersection: Element | null = null
-
-  function setActive(link: Element) {
-    for (const hashLink of hashLinks) {
-      if (hashLink !== link) {
-        hashLink.classList.add("decoration-transparent")
-      }
-    }
-
-    link.classList.remove("decoration-transparent")
   }
 
   function getSectionForLink(element: Element) {
@@ -140,48 +161,110 @@ const { title } = Astro.props
     return document.getElementById(targetId)
   }
 
-  function observerCb(entry: IntersectionObserverEntry) {
-    const targetId = entry.target.id
-    let link = document.querySelector(`a[href^="/about#${targetId}"]`)
-
-    if (link == null) {
-      console.warn("link not found")
-      return
+  function initLayoutNav() {
+    const darkModeContainer = document.getElementById("dark-mode-container") as HTMLDivElement | null
+    if (darkModeContainer) {
+      darkModeContainer.className = "reveal-fade fixed right-[5vh] top-[5vh] z-10"
     }
 
-    if (!entry.isIntersecting) {
-      if (lastIntersection == null || beforeLastIntersection == null) {
+    if (document.documentElement.dataset.reveal === "loading") {
+      if (window.__portfolioBgReady) {
+        triggerReveal()
+      } else {
+        if (revealFallbackTimer !== null) {
+          window.clearTimeout(revealFallbackTimer)
+        }
+        // Guarantee smooth reveal even if WebGL is unavailable or slow to boot
+        revealFallbackTimer = window.setTimeout(triggerReveal, 350)
+      }
+    }
+
+    const hashLinks = document.querySelectorAll('#nav a[href^="/#"]')
+
+    hashLinks.forEach(link => {
+      if ((link as HTMLElement).dataset.boundHash) return
+      ;(link as HTMLElement).dataset.boundHash = "true"
+      link.addEventListener("click", event => {
+        const section = getSectionForLink(link)
+        if (!section) return
+
+        event.preventDefault()
+        history.pushState(null, "", link.getAttribute("href")!)
+        scrollToSection(section)
+      })
+    })
+
+    if (window.location.pathname === "/" || window.location.pathname === "/index.html") {
+      const section = document.getElementById(window.location.hash.slice(1))
+      if (section) scrollToSection(section, "auto")
+    }
+
+    if (activeObserver) {
+      activeObserver.disconnect()
+      activeObserver = null
+    }
+
+    if (hashLinks.length === 0) return
+
+    let beforeLastIntersection: Element | null = null
+    let lastIntersection: Element | null = null
+
+    function setActive(link: Element) {
+      for (const hashLink of hashLinks) {
+        if (hashLink !== link) {
+          hashLink.classList.add("decoration-transparent")
+        }
+      }
+
+      link.classList.remove("decoration-transparent")
+    }
+
+    function observerCb(entry: IntersectionObserverEntry) {
+      const targetId = entry.target.id
+      const link = document.querySelector(`#nav a[href^="/#${targetId}"]`)
+
+      if (link == null) {
+        console.warn("link not found")
         return
       }
 
-      const section = getSectionForLink(beforeLastIntersection)
-      if (section != null && isElementInViewport(section)) {
-        setActive(beforeLastIntersection)
+      if (!entry.isIntersecting) {
+        if (lastIntersection == null || beforeLastIntersection == null) {
+          return
+        }
+
+        const section = getSectionForLink(beforeLastIntersection)
+        if (section != null && isElementInViewport(section)) {
+          setActive(beforeLastIntersection)
+        }
+      } else {
+        if (lastIntersection !== link) {
+          beforeLastIntersection = lastIntersection
+        }
+        lastIntersection = link
+        setActive(link)
       }
-    } else {
-      if (lastIntersection !== link) {
-        beforeLastIntersection = lastIntersection
+    }
+
+    activeObserver = new IntersectionObserver(
+      entries => {
+        entries.forEach(observerCb)
+      },
+      {
+        threshold: 0.5,
+      },
+    )
+
+    for (const link of hashLinks) {
+      const targetElement = getSectionForLink(link)
+      if (targetElement) {
+        activeObserver.observe(targetElement)
       }
-      lastIntersection = link
-      setActive(link)
     }
   }
 
-  const observer = new IntersectionObserver(
-    entries => {
-      entries.forEach(observerCb)
-    },
-    {
-      threshold: 0.5,
-    },
-  )
-
-  for (const link of hashLinks) {
-    const targetElement = getSectionForLink(link)
-    if (targetElement) {
-      observer.observe(targetElement)
-    }
-  }
+  window.addEventListener("portfolio:bg-ready", triggerReveal)
+  document.addEventListener("astro:page-load", initLayoutNav)
 </script>
 
 <style lang="scss">
@@ -190,5 +273,31 @@ const { title } = Astro.props
       writing-mode: vertical-rl;
       text-orientation: mixed;
     }
+  }
+
+  /* Two-stage reveal: silk background emerges over 2s, then foreground fades in cleanly */
+  :global(html[data-reveal="loading"]) .reveal-fade {
+    opacity: 0;
+  }
+
+  :global(html[data-reveal="ready"]) .reveal-fade {
+    opacity: 1;
+    transition: opacity 2000ms cubic-bezier(0.22, 1, 0.36, 1) 2000ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(html[data-reveal]) .reveal-fade {
+      opacity: 1;
+      transition: none;
+    }
+  }
+
+  /* Live shader-synced chromatic ink wave clipped cleanly to the hero name */
+  .hero-name[data-bg-sync="true"] {
+    background-image: var(--hero-wave-bg);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
   }
 </style>
