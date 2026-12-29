@@ -35,21 +35,20 @@ import BaseLayout from "../layouts/BaseLayout.astro"
         <div class="entry-head"><h3>NCB Hazcheck</h3><time>2024 – Present</time></div>
         <p class="stack">Vue · Vite · TypeScript · C# · .NET · SQL · OpenAPI · Keycloak · Playwright</p>
         <ul>
-          <li>Led Hazcheck Detect’s move from Nuxt to a Vite single-page app, simplifying how it connects to backend services and deploying the new version to production.</li>
-          <li>Built a shared component library used by Hazcheck Detect, Hazcheck Validate and Hazcheck Extract; contributed 67 of its roughly 99 commits.</li>
-          <li>Merged 978 pull requests into Hazcheck Detect, delivering new features and improvements to speed, reliability and security.</li>
-          <li>Made data processing more efficient and sped up case pages, document copying and exports.</li>
-          <li>Improved security by limiting workflow access to the right customer, blocking integrations from reaching internal services, and making sign-in failures easier to handle.</li>
-          <li>Added automated code checks for Hazcheck Detect and Hazcheck Validate, and shared secure sign-in settings for Hazcheck Validate.</li>
-          <li>Introduced browser-based automated testing and checks that catch mismatches between the user interface and backend before release.</li>
+          <li>Led Hazcheck Detect’s migration from Nuxt to a Vite single-page app and shipped it to production, simplifying backend integration and reducing architectural overhead for the team.</li>
+          <li>Built and maintained a shared component library adopted across Hazcheck Detect, Validate and Extract, enabling the team to ship consistent interfaces faster without duplicating UI work across products.</li>
+          <li>Optimised data processing for case views, document copying and exports, making day-to-day customer workflows faster and more responsive.</li>
+          <li>Hardened platform security by enforcing tenant-scoped workflow access, blocking integrations from reaching internal services, and improving sign-in error recovery so issues resolve cleanly without disrupting users.</li>
+          <li>Standardised authentication configuration and automated code quality checks across Detect and Validate, reducing setup friction and keeping releases consistent across products.</li>
+          <li>Introduced end-to-end Playwright browser tests and OpenAPI contract checks, catching frontend and backend regressions before release so the team can ship continuously with confidence.</li>
         </ul>
       </article>
       <article>
         <div class="entry-head"><h3>PeerLink</h3><time>2023</time></div>
         <p class="stack">Angular · TypeScript · Stripe · Bootstrap · Express.js</p>
         <ul>
-          <li>Built features for a peer support network, including secure account password reset.</li>
-          <li>Created the payment service and designed the product’s landing page.</li>
+          <li>Implemented secure self-service password reset and core product features for a peer support network, letting users regain account access without manual support.</li>
+          <li>Built the Stripe payment service and designed the public landing page, enabling the platform to onboard and monetise customers.</li>
         </ul>
       </article>
     </section>
@@ -60,17 +59,17 @@ import BaseLayout from "../layouts/BaseLayout.astro"
         <div class="entry-head"><h3>DonationReceipt.Online</h3><time>2023 – Present</time></div>
         <p class="stack">React / Next.js · TypeScript · Go · Docker · AWS · Stripe · SQL</p>
         <ul>
-          <li>Built a responsive donation receipt interface with React and Tailwind CSS.</li>
-          <li>Created the application’s API and deployed it with Vercel and AWS services for processing, email and file storage.</li>
+          <li>Built a responsive React interface that enables organisations to generate and manage donation receipts cleanly across desktop and mobile.</li>
+          <li>Engineered and deployed the Go API on Vercel and AWS, automating receipt processing, email delivery and file storage end to end.</li>
         </ul>
       </article>
       <article>
         <div class="entry-head"><h3>Zed <span class="subtle">· Open source</span></h3></div>
-        <p>Improved TypeScript support and added a Vim-inspired shortcut for jumping quickly between points in code (<a href="https://github.com/zed-industries/zed/pull/12106">zed#12106</a>), alongside bug fixes and performance improvements.</p>
+        <p>Contributed TypeScript improvements, bug fixes, performance work, and a Vim-inspired jump shortcut (<a href="https://github.com/zed-industries/zed/pull/12106">zed#12106</a>) that helps developers navigate large codebases faster.</p>
       </article>
       <article>
         <div class="entry-head"><h3>Portfolio website</h3></div>
-        <p>Built with Astro and TypeScript, with smooth page changes and a custom animated background.</p>
+        <p>Built with Astro, TypeScript and custom WebGL shaders, delivering fast static loads, smooth transitions and a mobile-friendly interactive background.</p>
       </article>
     </section>
 
