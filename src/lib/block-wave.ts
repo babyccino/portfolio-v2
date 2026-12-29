@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { getDarkMode, darkModeEvent } from "./dark"
+import { HeroNameWaveRenderer } from "./hero-name-wave"
 
 // @ts-ignore
 import fullscreenVert from "../shaders/fullscreen.vert.glsl"
@@ -9,27 +10,6 @@ import fieldFrag from "../shaders/field.frag.glsl"
 const MAX_RIPPLES = 6
 const RIPPLE_LIFETIME = 3.2
 const REVEAL_DURATION = 2.0
-
-type RGB = [number, number, number]
-
-function smoothstep(edge0: number, edge1: number, x: number) {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
-  return t * t * (3 - 2 * t)
-}
-
-function mixRgb(a: RGB, b: RGB, t: number): RGB {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
-function palette3Rgb(a: RGB, b: RGB, c: RGB, s: number): RGB {
-  const t1 = smoothstep(0.0, 0.52, s)
-  const t2 = smoothstep(0.48, 1.0, s)
-  return mixRgb(mixRgb(a, b, t1), c, t2)
-}
-
-function toCssRgb(c: RGB) {
-  return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`
-}
 
 export default class BlockWave {
   canvas: HTMLCanvasElement
@@ -71,9 +51,8 @@ export default class BlockWave {
   scrollVel = 0
   scrollImpulse = 0
 
-  // Hero name live wave-coupled ink element & cached layout bounds
-  heroNameEl: HTMLElement | null = null
-  nameMetrics = { left: 0, top: 0, right: 0, bottom: 0, isFixed: true, valid: false }
+  // Pixel-exact hero name canvas synced 1:1 with the live WebGL field behind it
+  heroNameWave = new HeroNameWaveRenderer()
 
   // Loop & lifecycle
   rafId: number | null = null
@@ -209,137 +188,27 @@ export default class BlockWave {
   }
 
   private measureNameRect() {
-    const el = document.getElementById("hero-name")
-    this.heroNameEl = el
-    if (!el) {
-      this.nameMetrics.valid = false
-      return
-    }
-    const rect = el.getBoundingClientRect()
-    const headerEl = el.closest("header") ?? el
-    const isFixed = window.getComputedStyle(headerEl).position === "fixed"
-    this.nameMetrics = {
-      left: rect.left,
-      right: rect.right,
-      top: isFixed ? rect.top : rect.top + window.scrollY,
-      bottom: isFixed ? rect.bottom : rect.bottom + window.scrollY,
-      isFixed,
-      valid: rect.width > 0 && rect.height > 0,
-    }
-    if (!this.reducedMotion) {
-      el.dataset.bgSync = "true"
-    }
+    if (this.reducedMotion) return
+    this.heroNameWave.measure()
   }
 
-  // Evaluates the same live silk-ribbon geometry, scroll palette, and ripples across
-  // `#hero-name` so passing background ribbons visibly wash colour through each letter
-  // in both light mode and dark mode.
   private updateHeroNameBlend() {
-    const el = this.heroNameEl
-    if (!el || !this.nameMetrics.valid || this.reducedMotion) return
-
-    const w = Math.max(window.innerWidth, 1)
-    const h = Math.max(window.innerHeight, 1)
-    const aspect = w / h
-    const scrollAdj = this.nameMetrics.isFixed ? 0 : window.scrollY
-    const midY = (this.nameMetrics.top + this.nameMetrics.bottom) * 0.5 - scrollAdj
-    const uvY = 1.0 - midY / h
-
-    const s = Math.max(0, Math.min(1, this.colourSliderValue))
-    const sMid = smoothstep(0.0, 0.55, s)
-    const sBot = smoothstep(0.35, 1.0, s)
-    const t = this.time
-
-    const theta = 0.72 + (0.14 - 0.72) * sMid - 0.52 * sBot
-    const cosT = Math.cos(theta)
-    const sinT = Math.sin(theta)
-    const k = 0.22 * sMid + 1.15 * sBot * sBot
-    const freq1 = 2.45 + 1.45 * sMid + 0.95 * sBot
-    const freq2 = 3.65 + 2.35 * sMid + 1.15 * sBot
-    const scrollPhase = this.scrollVel * 0.18
-
-    // High-contrast saturated jewel hues for Light Mode, luminous prismatic hues for Dark Mode
-    const lightBase: RGB = [15, 23, 42]
-    const lightPrimary = palette3Rgb([37, 70, 240], [8, 132, 146], [124, 58, 237], s)
-    const lightSecondary = palette3Rgb([225, 29, 132], [5, 162, 118], [2, 132, 199], s)
-    const lightPeak = palette3Rgb([14, 165, 233], [16, 185, 129], [217, 70, 239], s)
-
-    const darkBase: RGB = [248, 250, 252]
-    const darkPrimary = palette3Rgb([56, 189, 248], [45, 212, 191], [192, 132, 252], s)
-    const darkSecondary = palette3Rgb([244, 114, 182], [52, 211, 153], [56, 189, 248], s)
-    const darkPeak = palette3Rgb([165, 243, 252], [167, 243, 208], [245, 208, 254], s)
-
-    const baseCol = mixRgb(lightBase, darkBase, this.darkValue)
-    const primCol = mixRgb(lightPrimary, darkPrimary, this.darkValue)
-    const secCol = mixRgb(lightSecondary, darkSecondary, this.darkValue)
-    const peakCol = mixRgb(lightPeak, darkPeak, this.darkValue)
-
-    const stops: string[] = []
-    const sampleCount = 7
-    for (let i = 0; i < sampleCount; i++) {
-      const frac = i / (sampleCount - 1)
-      const xPx = this.nameMetrics.left + (this.nameMetrics.right - this.nameMetrics.left) * frac
-      const uvX = xPx / w
-
-      const px = (uvX - 0.5) * aspect
-      const py = uvY - 0.5
-      const qx = px * 0.85
-      const qy = py * 0.85 - this.scrollOffset * 0.12
-
-      // GLSL mat2(c, -s, s, c) * q (column-major)
-      const rpx = cosT * qx + sinT * qy
-      const rpy = -sinT * qx + cosT * qy
-      const denom = Math.sqrt(k * rpx * (k * rpx) + (1 - k * rpy) * (1 - k * rpy)) + 1
-      const curvedAxis = -(k * (rpx * rpx + rpy * rpy) - 2 * rpy) / denom
-
-      // Amplified spatial spread across the letters so an unmistakable colour band
-      // glides smoothly from letter to letter in sync with the live background ribbons
-      const letterSpread = (frac - 0.5) * 2.1
-      const flow =
-        Math.sin(qx * 1.45 + letterSpread * 0.5 + t * 0.14) *
-          Math.cos(qy * 1.45 - t * 0.1) *
-          0.8 +
-        Math.sin(rpx * 2.1 + letterSpread * 0.7 - t * 0.28) * 0.35
-
-      const f1 = Math.sin(
-        curvedAxis * freq1 + letterSpread * 1.45 + flow * 1.3 - t * 0.42 + scrollPhase * 1.4,
-      )
-      const f2 = Math.sin(
-        curvedAxis * freq2 -
-          letterSpread * 1.15 -
-          rpx * (0.95 + 0.45 * sMid) +
-          flow +
-          t * 0.32 -
-          scrollPhase * 0.8,
-      )
-
-      let energy =
-        Math.pow(Math.max(0, 1 - Math.abs(f1)), 1.55) * 0.95 +
-        Math.pow(Math.max(0, 1 - Math.abs(f2)), 2.1) * 0.55
-
-      // Active click/tap ripples visibly wash across the name as the wavefront hits
-      for (let j = 0; j < MAX_RIPPLES; j++) {
-        const rip = this.ripples[j]
-        if (rip.w > 0.001) {
-          const rx = (rip.x - 0.5) * aspect
-          const ry = rip.y - 0.5
-          const d = Math.hypot(px - rx, py - ry)
-          const band = d - rip.z * 0.44
-          const env = Math.exp(-(band * band) / 0.005) * Math.exp(-rip.z * 1.35) * rip.w
-          energy += Math.max(0, Math.sin(band * 30)) * env * 1.65
-        }
-      }
-
-      const blend = Math.min(1.0, 0.22 + energy * 0.92)
-      const peakMix = smoothstep(0.75, 1.35, energy) * 0.65
-      const hueMix = 0.5 + 0.5 * Math.sin(rpx * 2.4 + frac * 3.2 - t * 0.48)
-      const ribbonCol = mixRgb(mixRgb(primCol, secCol, hueMix), peakCol, peakMix)
-      const col = mixRgb(baseCol, ribbonCol, blend)
-      stops.push(`${toCssRgb(col)} ${Math.round(frac * 100)}%`)
-    }
-
-    const angleDeg = Math.round(100 + ((theta * 180) / Math.PI) * 0.45)
-    el.style.setProperty("--hero-wave-bg", `linear-gradient(${angleDeg}deg, ${stops.join(", ")})`)
+    if (this.reducedMotion) return
+    this.heroNameWave.render({
+      aspect: this.material.uniforms.uAspect.value,
+      time: this.time,
+      darkValue: this.darkValue,
+      colourSlider: this.colourSliderValue,
+      revealProgress: this.revealProgress,
+      scrollOffset: this.scrollOffset,
+      scrollVel: this.scrollVel,
+      smoothMouseX: this.smoothMouse.x,
+      smoothMouseY: this.smoothMouse.y,
+      mouseVelX: this.mouseVel.x,
+      mouseVelY: this.mouseVel.y,
+      cursorActive: this.cursorActive,
+      ripples: this.ripples,
+    })
   }
 
   private syncScrollProgress() {
@@ -544,11 +413,7 @@ export default class BlockWave {
     window.removeEventListener("pointerdown", this.boundPointerDown)
     document.removeEventListener("pointerleave", this.boundPointerLeave)
 
-    if (this.heroNameEl) {
-      delete this.heroNameEl.dataset.bgSync
-      this.heroNameEl.style.removeProperty("--hero-wave-bg")
-      this.heroNameEl = null
-    }
+    this.heroNameWave.dispose()
 
     this.material.dispose()
     this.quadGeo.dispose()

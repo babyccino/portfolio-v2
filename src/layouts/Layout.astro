@@ -35,9 +35,13 @@ const { title } = Astro.props
     >
       <div
         id="hero-name"
-        class="hero-name relative inline-block cursor-default text-5xl font-medium tracking-tight text-gray-950 dark:text-gray-100"
+        class="hero-name relative inline-block cursor-default text-5xl font-medium text-gray-950 dark:text-gray-100"
       >
-        Gus Ryan
+        <span class="hero-name-text block">Gus Ryan</span>
+        <canvas
+          id="hero-name-canvas"
+          aria-hidden="true"
+          class="pointer-events-none absolute -top-2 left-0 hidden"></canvas>
       </div>
       <h2 class="mt-4 cursor-default text-2xl font-light text-gray-800 dark:text-gray-200">
         Web Developer
@@ -292,12 +296,25 @@ const { title } = Astro.props
     }
   }
 
-  /* Live shader-synced chromatic ink wave clipped cleanly to the hero name */
-  .hero-name[data-bg-sync="true"] {
-    background-image: var(--hero-wave-bg);
-    -webkit-background-clip: text;
-    background-clip: text;
+  /* Pixel-exact Retina canvas text linked directly to the live WebGL shader behind it */
+  .hero-name[data-canvas-active="true"] .hero-name-text {
     color: transparent;
     -webkit-text-fill-color: transparent;
+  }
+
+  .hero-name[data-canvas-active="true"] .hero-name-text::selection {
+    color: #0f172a;
+    -webkit-text-fill-color: #0f172a;
+    background: rgba(56, 189, 248, 0.28);
+  }
+
+  :global(.dark) .hero-name[data-canvas-active="true"] .hero-name-text::selection {
+    color: #f8fafc;
+    -webkit-text-fill-color: #f8fafc;
+    background: rgba(56, 189, 248, 0.35);
+  }
+
+  .hero-name[data-canvas-active="true"] #hero-name-canvas {
+    display: block;
   }
 </style>
