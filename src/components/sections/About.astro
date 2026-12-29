@@ -14,7 +14,7 @@ const technologies = [
 
 <section
   id="about"
-  class="flex-col justify-center space-y-3 text-base text-gray-700 dark:text-gray-400 md:flex max-w-prose"
+  class="flex-col justify-center space-y-3 text-base text-gray-800 dark:text-gray-200 md:flex max-w-prose"
 >
   <p>
     Hi! My name is Gus and I'm a software developer, originally from Perth, Western Australia. With
@@ -31,23 +31,28 @@ const technologies = [
   <div>
     Besides coding at my desk, I can be found
     <a
-      class="font-medium dark:text-gray-200"
+      class="font-medium text-gray-950 dark:text-white"
       href="https://www.youtube.com/channel/UCtWqQrnozUZXpxnjhVgUTUw"
     >
       climbing rocks
     </a>
     and
-    <a class="font-medium dark:text-gray-200" href="https://www.instagram.com/babyccino1">
+    <a
+      class="font-medium text-gray-950 dark:text-white"
+      href="https://www.instagram.com/babyccino1"
+    >
       photographing natural landscapes
     </a>
     <br />
   </div>
   <br />
   <p class="mt-2 text-sm">Languages/technologies I've used:</p>
-  <ul class="mt-2 flex flex-row flex-wrap gap-2 text-xs text-gray-700 dark:text-gray-400">
+  <ul class="mt-2 flex flex-row flex-wrap gap-2 text-xs text-gray-800 dark:text-gray-200">
     {
       technologies.map(tech => (
-        <li class="inline-block rounded-full bg-slate-400 bg-opacity-15 px-2 py-1">{tech}</li>
+        <li class="inline-block rounded-full bg-slate-900/10 px-2 py-1 dark:bg-slate-200/15">
+          {tech}
+        </li>
       ))
     }
   </ul>
